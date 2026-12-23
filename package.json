@@ -1,0 +1,54 @@
+{
+  "name": "sifre-kasasi",
+  "productName": "SifreKasasi",
+  "version": "1.2.0",
+  "description": "Yalnızca bu bilgisayarda çalışan şifreli şifre kasası",
+  "main": "main.js",
+  "author": "EmirhanAk6",
+  "license": "UNLICENSED",
+  "repository": "github:EmirhanAk6/sifre-kasasi",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "release": "electron-builder --win nsis --x64 --publish always"
+  },
+  "build": {
+    "appId": "local.sifrekasasi",
+    "productName": "SifreKasasi",
+    "files": [
+      "main.js",
+      "web/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "Şifre kasası",
+      "uninstallDisplayName": "Şifre kasası",
+      "artifactName": "SifreKasasi-Kurulum-${version}.exe"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "EmirhanAk6",
+        "repo": "sifre-kasasi",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.18.0"
+  }
+}

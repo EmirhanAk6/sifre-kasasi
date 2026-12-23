@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Şifre kasası</title>
+<meta name="claude:search" content="Yalnızca cihazda çalışan, ana şifreyle kilitlenen kişisel şifre kasası. Uygulama hesaplarını kullanıcı adı, şifre ve notla kaydedip kendi oluşturduğu gruplara ayırır, arar, güçlü şifre üretir ve şifreli yedek alır. Mavi başlık şeridi olan sade, yoğun bir liste arayüzü; password manager, vault, keychain benzeri.">
+<meta name="theme-color" content="#1240e0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf5);--mute:light-dark(#5a6072,#98a0b8);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#d5dbef,#263056);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--red:light-dark(#c0242c,#ff7a80);--ok:light-dark(#11734b,#5fd6a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--zone);cursor:pointer}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+button.ghost{background:transparent;border-color:transparent}
+button.danger{color:var(--red)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.item:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+textarea{min-height:80px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+.hide{display:none!important}
+header{background:var(--blue);color:#fff;padding:12px max(16px,calc((100% - 1240px)/2));display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:22px;flex:1}
+header button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#fff}
+main{max-width:1240px;margin:0 auto;padding:16px}
+/* kilit ekranı */
+#lock{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--blue);color:#fff}
+#lock .box{width:min(440px,100%)}
+#lock h1{font-size:44px;margin:20px 0 8px}
+#lock p{color:#dfe6ff;margin:0 0 20px}
+#lock label{color:#dfe6ff}
+#lock input{background:#fff;color:#0b0d14;border:0}
+#lock button.pri{background:#fff;color:var(--blue);width:100%;margin-top:16px;font-size:17px}
+#lock .err{color:#ffd2d4;min-height:24px;margin-top:10px}
+#lock small{display:block;color:#c6d2ff;margin-top:18px;font-size:13px}
+.meter{height:6px;border-radius:3px;background:rgba(128,128,160,.3);margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}
+/* liste */
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.bar input{flex:1 1 220px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
+.chips button{flex:none;min-height:36px;border-radius:18px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:900px){.layout{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
+.list{}
+.item{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 8px;border-bottom:1px solid var(--line);cursor:pointer}
+.item:hover,.item.sel{background:var(--zone)}
+.av{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-weight:700;color:#fff;font-family:"Space Grotesk",sans-serif}
+.item b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item span{display:block;color:var(--mute);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item button{min-height:40px;font-size:14px}
+.empty{padding:32px 12px;color:var(--mute);text-align:center;background:var(--zone);border-radius:12px}
+.panel{background:var(--zone);border-radius:12px;padding:16px}
+.panel h2{font-size:26px;margin-bottom:4px}
+.row{display:flex;gap:8px;align-items:center}
+.row>input{flex:1}
+.row button{flex:none;padding:0 12px}
+.field{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:4px;display:flex;gap:8px;align-items:center}
+.field code{flex:1;font-size:16px;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace}
+.field button{min-height:36px;padding:0 10px;font-size:14px;flex:none}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.note{white-space:pre-wrap}
+.toast{position:fixed;inset:auto auto 20px 50%;margin:0;border:0;transform:translateX(-50%);background:#0b0d14;color:#fff;padding:10px 18px;border-radius:8px;font-size:15px;z-index:9;max-width:90vw}
+dialog{border:0;border-radius:12px;padding:20px;width:min(520px,94vw);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(5,8,20,.6)}
+dialog h2{font-size:24px;margin-bottom:8px}
+.gen{display:grid;gap:8px;margin-top:8px}
+.gen .chk{display:flex;gap:16px;flex-wrap:wrap}
+.gen .chk label{display:flex;gap:6px;align-items:center;margin:0;color:var(--ink);font-size:15px}
+.gen .chk input{width:auto;min-height:auto}
+.stat{font-size:14px;color:var(--mute);margin:4px 0 12px}
+
+.gh{display:flex;width:100%;gap:8px;align-items:center;background:transparent;border:0;border-bottom:2px solid var(--ink);border-radius:0;padding:18px 8px 8px;font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;font-size:18px;text-align:start}
+.gh:first-child{padding-top:6px}
+.gh span{color:var(--mute);font:500 14px Inter,system-ui,sans-serif;margin-inline-end:auto}
+.gh::after{content:"▾";color:var(--mute);transition:transform .15s}
+.gh[aria-expanded=false]::after{transform:rotate(-90deg)}
+.chips .mg{background:transparent;border-style:dashed}
+.grow{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.grow span{color:var(--mute);font-size:14px;padding:0 4px}
+.grow button{padding:0 10px;min-width:44px}
+@media(max-width:600px){header h1{flex-basis:100%}header button{flex:1;padding:0 8px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- Kilit / kurulum ekranı -->
+<section id="lock">
+  <div class="box">
+    <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="26" width="48" height="34" rx="6" fill="#fff"/><path d="M18 26v-8a14 14 0 0 1 28 0v8" fill="none" stroke="#fff" stroke-width="6"/><circle cx="32" cy="41" r="5" fill="#1240e0"/><rect x="30" y="43" width="4" height="9" rx="2" fill="#1240e0"/></svg>
+    <h1 id="lockTitle">Şifre kasası</h1>
+    <p id="lockText">Kasanı açmak için ana şifreni yaz.</p>
+    <form id="lockForm" autocomplete="off">
+      <label for="mp1">Ana şifre</label>
+      <input id="mp1" type="password" autocomplete="current-password" required>
+      <div id="newOnly" class="hide">
+        <div class="meter"><i id="mpMeter"></i></div>
+        <label for="mp2">Ana şifre (tekrar)</label>
+        <input id="mp2" type="password" autocomplete="new-password">
+      </div>
+      <button class="pri" id="lockBtn" type="submit">Kasayı aç</button>
+      <div class="err" id="lockErr" role="alert"></div>
+    </form>
+    <small id="lockNote">Şifrelerin yalnızca bu cihazda, ana şifrenden türetilen anahtarla (PBKDF2-SHA256 + AES-256-GCM) şifreli olarak saklanır. Ana şifre hiçbir yerde kaydedilmez; unutursan kasa açılamaz.</small>
+  </div>
+</section>
+
+<!-- Uygulama -->
+<div id="app" class="hide">
+  <header>
+    <h1>Şifre kasası</h1>
+    <button id="addBtn">+ Yeni kayıt</button>
+    <button id="menuBtn" aria-haspopup="dialog">Ayarlar</button>
+    <button id="lockNow">Kilitle</button>
+  </header>
+  <main>
+    <div class="bar"><input id="q" type="search" placeholder="Uygulama, kullanıcı adı, grup veya not ara" aria-label="Ara"></div>
+    <div class="chips" id="chips"></div>
+    <div class="stat" id="stat"></div>
+    <div class="layout">
+      <div class="list" id="list"></div>
+      <div id="detail"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Kayıt düzenleme -->
+<dialog id="edit">
+  <form id="editForm" method="dialog" autocomplete="off">
+    <h2 id="editTitle">Yeni kayıt</h2>
+    <label for="fName">Uygulama / site adı</label>
+    <input id="fName" required maxlength="120">
+    <label for="fUser">Kullanıcı adı / e-posta</label>
+    <input id="fUser" maxlength="200" autocapitalize="off" spellcheck="false">
+    <label for="fPass">Şifre</label>
+    <div class="row"><input id="fPass" type="password" autocapitalize="off" spellcheck="false" autocomplete="new-password"><button type="button" id="fShow">Göster</button><button type="button" id="fGen">Üret</button></div>
+    <div class="meter"><i id="fMeter"></i></div>
+    <div class="gen hide" id="genBox">
+      <div class="row"><label for="gLen" style="margin:0;flex:none">Uzunluk <b id="gLenV">20</b></label><input id="gLen" type="range" min="8" max="64" value="20"></div>
+      <div class="chk">
+        <label><input type="checkbox" id="gUp" checked>Büyük harf</label>
+        <label><input type="checkbox" id="gLo" checked>Küçük harf</label>
+        <label><input type="checkbox" id="gNum" checked>Rakam</label>
+        <label><input type="checkbox" id="gSym" checked>Sembol</label>
+      </div>
+    </div>
+    <label for="fGrp">Grup</label>
+    <select id="fGrp"></select>
+    <input id="fGrpNew" class="hide" maxlength="40" placeholder="Yeni grubun adı, örn. İş, Oyun, Banka" style="margin-top:8px">
+    <label for="fUrl">Web adresi (isteğe bağlı)</label>
+    <input id="fUrl" maxlength="300" autocapitalize="off" spellcheck="false">
+    <label for="fNote">Not</label>
+    <textarea id="fNote" maxlength="4000"></textarea>
+    <div class="acts">
+      <button class="pri" type="submit" value="save">Kaydet</button>
+      <button type="button" id="editCancel">Vazgeç</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Ayarlar -->
+<dialog id="menu">
+  <h2>Ayarlar</h2>
+  <label for="sLock">Otomatik kilit</label>
+  <select id="sLock">
+    <option value="1">1 dakika hareketsizlikten sonra</option>
+    <option value="5">5 dakika hareketsizlikten sonra</option>
+    <option value="15">15 dakika hareketsizlikten sonra</option>
+  </select>
+  <label for="sClip">Kopyalanan şifreyi panodan sil</label>
+  <select id="sClip">
+    <option value="20">20 saniye sonra</option>
+    <option value="60">1 dakika sonra</option>
+    <option value="0">Silme</option>
+  </select>
+  <h3 style="margin-top:20px">Yedek</h3>
+  <p class="stat">Yedek dosyası da ana şifrenle şifrelidir. Telefonunu kaybedersen ya da tarayıcı verilerini silersen kasanı yalnızca bir yedekle geri getirebilirsin.</p>
+  <div class="acts" style="margin-top:0">
+    <button id="expBtn">Şifreli yedek al</button>
+    <button id="impBtn">Yedekten geri yükle</button>
+    <input type="file" id="impFile" accept=".json,application/json,text/plain" class="hide">
+  </div>
+  <div id="expBox" class="hide">
+    <label for="expText">Yedek metni (indirme engellendiyse bunu kopyalayıp bir dosyaya kaydet)</label>
+    <textarea id="expText" readonly></textarea>
+    <button id="expCopy" style="margin-top:8px">Metni kopyala</button>
+  </div>
+  <h3 style="margin-top:20px">Ana şifreyi değiştir</h3>
+  <label for="cOld">Mevcut ana şifre</label><input id="cOld" type="password" autocomplete="current-password">
+  <label for="cNew">Yeni ana şifre</label><input id="cNew" type="password" autocomplete="new-password">
+  <label for="cNew2">Yeni ana şifre (tekrar)</label><input id="cNew2" type="password" autocomplete="new-password">
+  <div class="acts"><button id="cBtn">Değiştir</button></div>
+  <div id="cMsg" class="stat" role="status" style="margin-top:8px"></div>
+  <div class="acts" style="border-top:1px solid var(--line);padding-top:16px">
+    <button class="danger" id="wipeBtn">Kasayı bu cihazdan sil</button>
+    <button class="pri" id="menuClose" style="margin-left:auto">Kapat</button>
+  </div>
+</dialog>
+
+<!-- Gruplar -->
+<dialog id="grp">
+  <h2>Grupları düzenle</h2>
+  <p class="stat">Adı değiştirmek için üzerine yaz. Okla sırayı değiştir. Bir grubu silersen içindeki hesaplar silinmez, “Grupsuz” bölümüne taşınır.</p>
+  <div id="grpList"></div>
+  <form class="row" id="grpForm" style="margin-top:12px" autocomplete="off"><input id="grpNew" maxlength="40" placeholder="Yeni grup adı" aria-label="Yeni grup adı"><button type="submit">Ekle</button></form>
+  <div class="acts"><button class="pri" id="grpClose" style="margin-left:auto">Kapat</button></div>
+</dialog>
+
+<!-- Onay -->
+<dialog id="ask">
+  <h2 id="askT"></h2>
+  <p id="askM"></p>
+  <div class="acts"><button class="pri" id="askYes">Evet</button><button id="askNo">Vazgeç</button></div>
+</dialog>
+
+<div class="toast hide" id="toast" role="status" popover="manual"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const ITER = 600000;              // OWASP 2023 önerisi (PBKDF2-HMAC-SHA256)
+const DBN = 'sifre-kasasi', ST = 'kv', KEY = 'vault';
+const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- depolama (IndexedDB, olmazsa localStorage) ---------- */
+let dbp = null;
+function db(){
+  if (!dbp) dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open(DBN, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(ST);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  });
+  return dbp;
+}
+async function load(){
+  try {
+    const d = await db();
+    const v = await new Promise((res, rej) => { const t = d.transaction(ST).objectStore(ST).get(KEY); t.onsuccess = () => res(t.result); t.onerror = () => rej(t.error); });
+    if (v) return v;
+  } catch (e) {}
+  try { const s = localStorage.getItem(DBN); return s ? JSON.parse(s) : null; } catch (e) { return null; }
+}
+async function store(v){
+  let ok = false;
+  try {
+    const d = await db();
+    await new Promise((res, rej) => { const t = d.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, KEY); t.oncomplete = res; t.onerror = () => rej(t.error); });
+    ok = true;
+  } catch (e) {}
+  try { localStorage.setItem(DBN, JSON.stringify(v)); ok = true; } catch (e) {}
+  if (!ok) throw new Error('Bu tarayıcı veri saklamaya izin vermiyor.');
+}
+async function wipe(){
+  try { const d = await db(); await new Promise(r => { const t = d.transaction(ST, 'readwrite'); t.objectStore(ST).delete(KEY); t.oncomplete = r; t.onerror = r; }); } catch (e) {}
+  try { localStorage.removeItem(DBN); } catch (e) {}
+}
+async function persist(){ try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch (e) {} }
+
+/* ---------- şifreleme ---------- */
+async function derive(pw, salt, iter){
+  const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function seal(key, salt, iter, data){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, enc.encode(JSON.stringify(data)));
+  return {app:'sifre-kasasi', v:1, kdf:'PBKDF2-SHA256', iter, salt:b64(salt), iv:b64(iv), ct:b64(ct)};
+}
+async function unseal(blob, pw){
+  const salt = unb64(blob.salt), key = await derive(pw, salt, blob.iter);
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(blob.iv)}, key, unb64(blob.ct)); // yanlış şifrede hata fırlatır
+  return {key, salt, iter:blob.iter, data:JSON.parse(dec.decode(pt))};
+}
+
+/* ---------- durum ---------- */
+let S = null;          // {key, salt, iter, data:{items:[], settings:{}}}
+let sel = null, cat = '', exists = false;
+const NONE = '\u0001yok', NEW = '\u0001yeni';
+const settings = () => Object.assign({lock:5, clip:20, closed:[]}, S.data.settings || {});
+// Eski kasalarda grup listesi yoktu; "kategori" alanları grup olarak kullanılır.
+function groups(){
+  const g = Array.isArray(S.data.groups) ? S.data.groups : [];
+  const extra = [...new Set(S.data.items.map(i => i.cat).filter(c => c && !g.includes(c)))].sort((a,b) => a.localeCompare(b,'tr'));
+  return [...g, ...extra];
+}
+const gOpts = cur => ['', ...groups()].map(g => `<option value="${esc(g)}"${g===(cur||'')?' selected':''}>${g ? esc(g) : 'Grupsuz'}</option>`).join('');
+async function save(){ S.data.settings = settings(); await store(await seal(S.key, S.salt, S.iter, S.data)); }
+
+/* ---------- şifre gücü ve üretici ---------- */
+function strength(p){
+  if (!p) return 0;
+  let pool = 0;
+  if (/[a-z]/.test(p)) pool += 26; if (/[A-Z]/.test(p)) pool += 26;
+  if (/\d/.test(p)) pool += 10; if (/[^A-Za-z0-9]/.test(p)) pool += 33;
+  let bits = p.length * Math.log2(pool || 1);
+  if (/^(.)\1+$/.test(p) || /^(123|abc|qwe|şifre|sifre|password)/i.test(p)) bits /= 3;
+  return Math.min(1, bits / 100);
+}
+function meter(el, p){ const s = strength(p); el.style.width = (s*100)+'%'; el.style.background = s < .4 ? 'var(--red)' : s < .7 ? '#d89a00' : 'var(--ok)'; }
+function rnd(n){ const a = new Uint32Array(1), lim = Math.floor(2**32 / n) * n; do crypto.getRandomValues(a); while (a[0] >= lim); return a[0] % n; }
+function gen(){
+  const sets = [];
+  if ($('gUp').checked) sets.push('ABCDEFGHJKLMNPQRSTUVWXYZ');
+  if ($('gLo').checked) sets.push('abcdefghijkmnopqrstuvwxyz');
+  if ($('gNum').checked) sets.push('23456789');
+  if ($('gSym').checked) sets.push('!@#$%^&*-_=+?.:;');
+  if (!sets.length) { $('gLo').checked = true; sets.push('abcdefghijkmnopqrstuvwxyz'); }
+  const len = +$('gLen').value, all = sets.join('');
+  const out = sets.map(s => s[rnd(s.length)]);
+  while (out.length < len) out.push(all[rnd(all.length)]);
+  for (let i = out.length - 1; i > 0; i--) { const j = rnd(i+1); [out[i], out[j]] = [out[j], out[i]]; }
+  return out.join('');
+}
+
+/* ---------- yardımcılar ---------- */
+let tt;
+function toast(m){
+  const t = $('toast'); t.textContent = m; t.classList.remove('hide');
+  // Açık bir pencerenin (ör. Ayarlar) arkasında kalmasın diye en üst katmanda gösterilir
+  try { t.hidePopover(); t.showPopover(); } catch (e) {}
+  clearTimeout(tt); tt = setTimeout(() => { t.classList.add('hide'); try { t.hidePopover(); } catch (e) {} }, 3500);
+}
+function ask(title, msg){
+  return new Promise(res => {
+    $('askT').textContent = title; $('askM').textContent = msg;
+    const d = $('ask'); d.showModal();
+    const done = v => { d.close(); $('askYes').onclick = $('askNo').onclick = null; res(v); };
+    $('askYes').onclick = () => done(true); $('askNo').onclick = () => done(false);
+  });
+}
+let clipT;
+async function copy(text, what){
+  try {
+    await navigator.clipboard.writeText(text);
+    const sec = settings().clip;
+    toast(what + ' kopyalandı' + (sec ? `, ${sec} sn sonra panodan silinecek` : ''));
+    clearTimeout(clipT);
+    if (sec) clipT = setTimeout(() => navigator.clipboard.writeText('').catch(()=>{}), sec*1000);
+  } catch (e) { toast('Kopyalanamadı, metni elle seç.'); }
+}
+const COLORS = ['#1240e0','#0f7a5a','#b4361f','#7a3fc4','#a66a00','#0b6f8f','#c42a6b','#3c4a5c'];
+const color = s => { let h = 0; for (const c of s) h = (h*31 + c.codePointAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+const norm = s => String(s||'').toLocaleLowerCase('tr');
+
+/* ---------- liste ve detay ---------- */
+function render(){
+  const items = S.data.items, q = norm($('q').value.trim()), gs = groups(), none = items.some(i => !i.cat);
+  if (cat && !(cat === NONE ? none : gs.includes(cat))) cat = '';
+  const n = g => items.filter(i => (g === NONE ? !i.cat : i.cat === g)).length;
+  $('chips').innerHTML = ['', ...gs, ...(none && gs.length ? [NONE] : [])].map(c => `<button data-c="${esc(c)}" aria-pressed="${c===cat}">${c === '' ? 'Tümü' : c === NONE ? 'Grupsuz' : esc(c)} ${c === '' ? items.length : n(c)}</button>`).join('')
+    + '<button class="mg" id="grpBtn">Grupları düzenle</button>';
+  const list = items.filter(i => (!cat || (cat === NONE ? !i.cat : i.cat === cat)) && (!q || [i.name,i.user,i.url,i.note,i.cat].some(x => norm(x).includes(q))))
+                    .sort((a,b) => a.name.localeCompare(b.name,'tr'));
+  $('stat').textContent = `${items.length} kayıt, ${gs.length} grup` + (list.length !== items.length ? `, ${list.length} gösteriliyor` : '');
+  const closed = settings().closed, row = i => `
+    <div class="item${i.id===sel?' sel':''}" tabindex="0" data-id="${i.id}">
+      <div class="av" style="background:${color(i.name)}">${esc([...i.name][0]?.toLocaleUpperCase('tr') || '?')}</div>
+      <div><b>${esc(i.name)}</b><span>${esc(i.user || '')}</span></div>
+      <button data-copy="${i.id}" aria-label="${esc(i.name)} şifresini kopyala">Kopyala</button>
+    </div>`;
+  // Her grup kendi başlığıyla; arama yapılırken kapalı gruplar da açılır
+  const sec = [...gs, NONE].map(g => {
+    const its = list.filter(i => (g === NONE ? !i.cat : i.cat === g));
+    if (!its.length) return '';
+    if (!gs.length) return its.map(row).join('');
+    const open = !!q || !closed.includes(g);
+    return `<button class="gh" data-g="${esc(g)}" aria-expanded="${open}">${g === NONE ? 'Grupsuz' : esc(g)}<span>${its.length}</span></button>` + (open ? its.map(row).join('') : '');
+  }).join('');
+  $('list').innerHTML = list.length ? sec
+    : `<div class="empty">${items.length ? (q ? 'Aramanla eşleşen kayıt yok.' : 'Bu grupta henüz hesap yok. Bir hesabı buraya taşımak için hesabı açıp grubunu değiştir.') : 'Henüz kayıt yok. Sağ üstteki “Yeni kayıt” ile ilk şifreni ekle.'}</div>`;
+  detail();
+}
+let shown = false;
+function detail(){
+  const i = S.data.items.find(x => x.id === sel), d = $('detail');
+  if (!i) { d.innerHTML = window.innerWidth >= 900 ? '<div class="panel"><p class="stat">Ayrıntılarını görmek için listeden bir kayıt seç.</p></div>' : ''; return; }
+  const url = /^https?:\/\//i.test(i.url||'') ? i.url : '';
+  d.innerHTML = `<div class="panel">
+    <h2>${esc(i.name)}</h2><div class="stat">${esc(i.cat || 'Grupsuz')} · güncellendi ${new Date(i.upd).toLocaleDateString('tr-TR')}</div>
+    ${i.user ? `<label>Kullanıcı adı</label><div class="field"><code>${esc(i.user)}</code><button data-a="cu">Kopyala</button></div>` : ''}
+    <label>Şifre</label><div class="field"><code id="pw">${shown ? esc(i.pass) : '••••••••••••'}</code><button data-a="sh">${shown?'Gizle':'Göster'}</button><button data-a="cp">Kopyala</button></div>
+    <div class="meter"><i style="width:${strength(i.pass)*100}%;background:${strength(i.pass)<.4?'var(--red)':strength(i.pass)<.7?'#d89a00':'var(--ok)'}"></i></div>
+    ${i.url ? `<label>Web adresi</label><div class="field"><code>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(i.url)}</a>` : esc(i.url)}</code></div>` : ''}
+    <label for="dGrp">Grup</label><select id="dGrp">${gOpts(i.cat)}</select>
+    ${i.note ? `<label>Not</label><div class="field note">${esc(i.note)}</div>` : ''}
+    <div class="acts"><button class="pri" data-a="ed">Düzenle</button><button class="danger" data-a="del">Sil</button><button class="ghost" data-a="x">Kapat</button></div>
+  </div>`;
+}
+$('list').addEventListener('click', e => {
+  const c = e.target.closest('[data-copy]');
+  if (c) { const i = S.data.items.find(x => x.id === c.dataset.copy); if (i) copy(i.pass, 'Şifre'); return; }
+  const gh = e.target.closest('.gh');
+  if (gh) {
+    const g = gh.dataset.g, c = settings().closed.filter(x => x !== g);
+    if (gh.getAttribute('aria-expanded') === 'true') c.push(g);
+    S.data.settings = {...settings(), closed: c}; render(); save().catch(() => {}); return;
+  }
+  const it = e.target.closest('.item'); if (!it) return;
+  sel = it.dataset.id; shown = false; render();
+  if (window.innerWidth < 900) $('detail').scrollIntoView({block:'start'});
+});
+$('list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('item')) e.target.click(); });
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'grpBtn') return openGrp(); cat = b.dataset.c; render(); });
+$('detail').addEventListener('change', async e => {
+  if (e.target.id !== 'dGrp') return;
+  const i = S.data.items.find(x => x.id === sel); if (!i) return;
+  i.cat = e.target.value; i.upd = Date.now();
+  await save(); render(); toast(i.cat ? `“${i.cat}” grubuna taşındı` : 'Gruptan çıkarıldı');
+});
+
+/* ---------- grupları düzenle ---------- */
+function setGroups(g){ S.data.groups = [...new Set(g.filter(Boolean))]; }
+function openGrp(){ setGroups(groups()); drawGrp(); $('grpNew').value = ''; $('grp').showModal(); }
+function drawGrp(){
+  const g = S.data.groups;
+  $('grpList').innerHTML = g.length ? g.map((x, k) => `<div class="grow" data-k="${k}">
+      <input value="${esc(x)}" maxlength="40" aria-label="Grup adı">
+      <span>${S.data.items.filter(i => i.cat === x).length}</span>
+      <button data-m="up" aria-label="Yukarı taşı" ${k ? '' : 'disabled'}>↑</button>
+      <button data-m="dn" aria-label="Aşağı taşı" ${k < g.length-1 ? '' : 'disabled'}>↓</button>
+      <button data-m="rm" class="danger">Sil</button></div>`).join('')
+    : '<div class="empty">Henüz grup yok. Aşağıdan ilk grubunu ekle.</div>';
+}
+async function grpDone(msg){ await save(); drawGrp(); render(); if (msg) toast(msg); }
+$('grpForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = $('grpNew').value.trim(); if (!v) return;
+  if (S.data.groups.includes(v)) return toast('Bu grup zaten var.');
+  setGroups([...S.data.groups, v]); $('grpNew').value = ''; await grpDone(`“${v}” grubu eklendi`);
+});
+$('grpList').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-m]'); if (!b) return;
+  const k = +b.closest('.grow').dataset.k, g = [...S.data.groups], name = g[k];
+  if (b.dataset.m === 'up') [g[k-1], g[k]] = [g[k], g[k-1]];
+  if (b.dataset.m === 'dn') [g[k+1], g[k]] = [g[k], g[k+1]];
+  if (b.dataset.m === 'rm') {
+    const c = S.data.items.filter(i => i.cat === name).length;
+    $('grp').close();
+    const ok = await ask('Grubu sil', c ? `“${name}” grubu silinsin mi? İçindeki ${c} hesap silinmez, “Grupsuz” bölümüne taşınır.` : `“${name}” grubu silinsin mi?`);
+    $('grp').showModal();
+    if (!ok) return;
+    for (const i of S.data.items) if (i.cat === name) { i.cat = ''; i.upd = Date.now(); }
+    if (cat === name) cat = '';
+    g.splice(k, 1);
+  }
+  setGroups(g); await grpDone(b.dataset.m === 'rm' ? 'Grup silindi' : '');
+});
+$('grpList').addEventListener('change', async e => {
+  const row = e.target.closest('.grow'); if (!row) return;
+  const k = +row.dataset.k, old = S.data.groups[k], v = e.target.value.trim();
+  if (!v || v === old) { e.target.value = old; return; }
+  const g = [...S.data.groups]; g[k] = v;      // aynı ada sahip grup varsa ikisi birleşir
+  for (const i of S.data.items) if (i.cat === old) { i.cat = v; i.upd = Date.now(); }
+  const closed = settings().closed;
+  if (closed.includes(old)) S.data.settings = {...settings(), closed: closed.map(x => x === old ? v : x)};
+  if (cat === old) cat = v;
+  setGroups(g); await grpDone(`Grup adı “${v}” oldu`);
+});
+$('grpClose').onclick = () => $('grp').close();
+$('q').addEventListener('input', render);
+$('detail').addEventListener('click', async e => {
+  const a = e.target.closest('[data-a]')?.dataset.a, i = S.data.items.find(x => x.id === sel);
+  if (!a || !i) return;
+  if (a === 'cu') copy(i.user, 'Kullanıcı adı');
+  if (a === 'cp') copy(i.pass, 'Şifre');
+  if (a === 'sh') { shown = !shown; detail(); }
+  if (a === 'ed') openEdit(i);
+  if (a === 'x') { sel = null; render(); }
+  if (a === 'del' && await ask('Kaydı sil', `“${i.name}” kalıcı olarak silinsin mi?`)) {
+    S.data.items = S.data.items.filter(x => x !== i); sel = null; await save(); render(); toast('Kayıt silindi');
+  }
+});
+
+/* ---------- ekle / düzenle ---------- */
+let editing = null;
+function openEdit(i){
+  editing = i || null;
+  $('editTitle').textContent = i ? 'Kaydı düzenle' : 'Yeni kayıt';
+  for (const [f,k] of [['fName','name'],['fUser','user'],['fPass','pass'],['fUrl','url'],['fNote','note']]) $(f).value = i ? (i[k] || '') : '';
+  $('fGrp').innerHTML = gOpts(i ? i.cat : (cat && cat !== NONE ? cat : '')) + `<option value="${NEW}">+ Yeni grup…</option>`;
+  $('fGrpNew').value = ''; $('fGrpNew').classList.add('hide');
+  $('fPass').type = 'password'; $('fShow').textContent = 'Göster'; $('genBox').classList.add('hide');
+  meter($('fMeter'), $('fPass').value);
+  $('edit').showModal(); $('fName').focus();
+}
+$('addBtn').onclick = () => openEdit();
+$('fGrp').onchange = () => { const n = $('fGrp').value === NEW; $('fGrpNew').classList.toggle('hide', !n); if (n) $('fGrpNew').focus(); };
+$('editCancel').onclick = () => $('edit').close();
+$('fShow').onclick = () => { const p = $('fPass'); p.type = p.type === 'password' ? 'text' : 'password'; $('fShow').textContent = p.type === 'password' ? 'Göster' : 'Gizle'; };
+const regen = () => { $('fPass').value = gen(); $('fPass').type = 'text'; $('fShow').textContent = 'Gizle'; meter($('fMeter'), $('fPass').value); };
+$('fGen').onclick = () => { $('genBox').classList.remove('hide'); regen(); };
+$('gLen').oninput = () => { $('gLenV').textContent = $('gLen').value; regen(); };
+for (const id of ['gUp','gLo','gNum','gSym']) $(id).onchange = regen;
+$('fPass').oninput = () => meter($('fMeter'), $('fPass').value);
+$('editForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  let grp = $('fGrp').value;
+  if (grp === NEW) { grp = $('fGrpNew').value.trim(); if (grp) setGroups([...groups(), grp]); }
+  const v = {name:$('fName').value.trim(), user:$('fUser').value.trim(), pass:$('fPass').value, cat:grp, url:$('fUrl').value.trim(), note:$('fNote').value, upd:Date.now()};
+  if (!v.name) return;
+  if (editing) Object.assign(editing, v);
+  else { v.id = b64(crypto.getRandomValues(new Uint8Array(9))).replace(/[+/=]/g,'x'); v.add = v.upd; S.data.items.push(v); }
+  sel = editing ? editing.id : v.id; shown = false;
+  try { await save(); toast('Kaydedildi'); } catch (err) { toast(err.message); }
+  $('edit').close(); render();
+});
+
+/* ---------- kilit / kurulum ---------- */
+function showLock(){
+  $('app').classList.add('hide'); $('lock').classList.remove('hide');
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  $('mp1').value = $('mp2').value = ''; $('lockErr').textContent = '';
+  $('newOnly').classList.toggle('hide', exists);
+  $('mp2').required = !exists;
+  $('mp1').autocomplete = exists ? 'current-password' : 'new-password';
+  $('lockTitle').textContent = exists ? 'Kasa kilitli' : 'Kasanı oluştur';
+  $('lockText').textContent = exists ? 'Kasanı açmak için ana şifreni yaz.' : 'Tüm şifrelerini koruyacak bir ana şifre belirle. En az 10 karakter; birkaç kelimeden oluşan uzun bir cümle hem güçlü hem akılda kalır.';
+  $('lockBtn').textContent = exists ? 'Kasayı aç' : 'Kasayı oluştur';
+  setTimeout(() => $('mp1').focus(), 50);
+}
+function lock(){ S = null; sel = null; shown = false; $('list').innerHTML = $('detail').innerHTML = ''; $('q').value = ''; showLock(); }
+$('mp1').addEventListener('input', () => { if (!exists) meter($('mpMeter'), $('mp1').value); });
+$('lockForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const pw = $('mp1').value, err = $('lockErr'), btn = $('lockBtn');
+  err.textContent = '';
+  if (!exists) {
+    if (pw.length < 10) { err.textContent = 'Ana şifre en az 10 karakter olmalı.'; return; }
+    if (pw !== $('mp2').value) { err.textContent = 'İki şifre aynı değil.'; return; }
+  }
+  btn.disabled = true; btn.textContent = exists ? 'Açılıyor…' : 'Oluşturuluyor…';
+  try {
+    if (exists) {
+      S = await unseal(await load(), pw);
+    } else {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      S = {key: await derive(pw, salt, ITER), salt, iter: ITER, data: {items: [], settings: {}}};
+      await save(); exists = true; persist();
+    }
+    $('mp1').value = $('mp2').value = '';
+    $('lock').classList.add('hide'); $('app').classList.remove('hide');
+    applySettings(); render(); bump();
+  } catch (x) {
+    S = null;
+    err.textContent = exists ? 'Ana şifre yanlış.' : (x.message || 'Kasa oluşturulamadı.');
+  }
+  btn.disabled = false; btn.textContent = exists ? 'Kasayı aç' : 'Kasayı oluştur';
+});
+$('lockNow').onclick = lock;
+
+/* otomatik kilit */
+let idle;
+function bump(){ if (!S) return; clearTimeout(idle); idle = setTimeout(lock, settings().lock * 60000); }
+for (const ev of ['pointerdown','keydown','scroll','touchstart']) addEventListener(ev, bump, {passive:true, capture:true});
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (S && hiddenAt && Date.now() - hiddenAt > settings().lock * 60000) lock();
+});
+
+/* ---------- ayarlar ---------- */
+function applySettings(){ const s = settings(); $('sLock').value = s.lock; $('sClip').value = s.clip; }
+$('menuBtn').onclick = () => { applySettings(); $('expBox').classList.add('hide'); $('cMsg').textContent = ''; $('menu').showModal(); };
+$('menuClose').onclick = () => $('menu').close();
+$('sLock').onchange = async () => { S.data.settings = {...settings(), lock:+$('sLock').value}; await save(); bump(); toast('Kaydedildi'); };
+$('sClip').onchange = async () => { S.data.settings = {...settings(), clip:+$('sClip').value}; await save(); toast('Kaydedildi'); };
+
+$('expBtn').onclick = async () => {
+  const text = JSON.stringify(await load());
+  const d = new Date(), name = `sifre-kasasi-yedek-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
+  $('expText').value = text; $('expBox').classList.remove('hide');
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], {type:'application/json'})); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast('Yedek hazırlandı: ' + name);
+  } catch (e) {}
+};
+$('expCopy').onclick = () => copy($('expText').value, 'Yedek metni');
+$('impBtn').onclick = () => $('impFile').click();
+$('impFile').onchange = async () => {
+  const f = $('impFile').files[0]; $('impFile').value = ''; if (!f) return;
+  let blob;
+  try { blob = JSON.parse(await f.text()); if (blob.app !== 'sifre-kasasi' || !blob.ct) throw 0; } catch (e) { toast('Bu dosya bir kasa yedeği değil.'); return; }
+  const pw = await askPw('Yedeğin ana şifresi', 'Yedeği alırken geçerli olan ana şifreyi yaz.');
+  if (pw == null) return;
+  let got;
+  try { got = await unseal(blob, pw); } catch (e) { toast('Yedeğin şifresi yanlış.'); return; }
+  const ids = new Set(S.data.items.map(i => i.id)); let n = 0, u = 0;
+  for (const it of got.data.items || []) {
+    const cur = S.data.items.find(i => i.id === it.id);
+    if (!cur) { S.data.items.push(it); n++; }
+    else if ((it.upd||0) > (cur.upd||0)) { Object.assign(cur, it); u++; }
+  }
+  setGroups([...groups(), ...(Array.isArray(got.data.groups) ? got.data.groups : [])]);
+  await save(); render(); toast(`${n} kayıt eklendi, ${u} kayıt güncellendi`);
+};
+function askPw(title, msg){
+  return new Promise(res => {
+    $('askT').textContent = title;
+    $('askM').innerHTML = `${esc(msg)}<input id="askIn" type="password" style="margin-top:12px" autocomplete="off">`;
+    const d = $('ask'); d.showModal(); $('askIn').focus();
+    const done = v => { d.close(); $('askYes').onclick = $('askNo').onclick = null; res(v); };
+    $('askYes').onclick = () => done($('askIn').value); $('askNo').onclick = () => done(null);
+    $('askIn').onkeydown = e => { if (e.key === 'Enter') done($('askIn').value); };
+  });
+}
+$('cBtn').onclick = async () => {
+  const o = $('cOld').value, n = $('cNew').value, btn = $('cBtn'), msg = $('cMsg');
+  const say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? 'var(--red)' : 'var(--ok)'; };
+  if (!o) return say('Mevcut ana şifreni yaz.', 1);
+  if (n.length < 10) return say('Yeni ana şifre en az 10 karakter olmalı.', 1);
+  if (n !== $('cNew2').value) return say('Yeni şifreler aynı değil.', 1);
+  if (n === o) return say('Yeni şifre mevcut şifreyle aynı.', 1);
+  btn.disabled = true; btn.textContent = 'Değiştiriliyor…'; say('Kontrol ediliyor, birkaç saniye sürebilir…');
+  try {
+    try { await unseal(await load(), o); } catch (e) { return say('Mevcut ana şifre yanlış.', 1); }
+    const salt = crypto.getRandomValues(new Uint8Array(16)), key = await derive(n, salt, ITER);
+    const old = {key: S.key, salt: S.salt, iter: S.iter};
+    Object.assign(S, {key, salt, iter: ITER});
+    try { await save(); } catch (e) { Object.assign(S, old); return say('Kaydedilemedi: ' + e.message, 1); }
+    $('cOld').value = $('cNew').value = $('cNew2').value = '';
+    say('Ana şifre değiştirildi. Kasayı artık yeni şifreyle açacaksın. Eski yedekler eski şifreyle açılır, yeni bir yedek almanı öneririm.');
+    toast('Ana şifre değiştirildi');
+  } finally { btn.disabled = false; btn.textContent = 'Değiştir'; }
+};
+$('wipeBtn').onclick = async () => {
+  $('menu').close();
+  if (!await ask('Kasayı sil', 'Bu cihazdaki tüm kayıtlar silinecek. Yedeğin yoksa geri getirilemez. Emin misin?')) return;
+  await wipe(); exists = false; lock();
+};
+
+/* ---------- başlangıç ---------- */
+addEventListener('resize', () => { if (S) detail(); });
+(async () => {
+  if (!window.crypto?.subtle) { $('lockErr').textContent = 'Bu tarayıcı gerekli şifreleme özelliklerini desteklemiyor. Uygulamayı https üzerinden ya da güncel bir tarayıcıda aç.'; $('lockBtn').disabled = true; return; }
+  exists = !!(await load());
+  showLock();
+})();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

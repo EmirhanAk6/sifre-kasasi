@@ -1,0 +1,21 @@
+# Şifre kasası
+
+Yalnızca kendi cihazında çalışan, ana şifreyle kilitlenen kişisel şifre kasası.
+
+- Kayıtlar ana şifreden türetilen anahtarla (PBKDF2-SHA256, 600.000 tur) AES-256-GCM ile şifrelenir ve yalnızca cihazda saklanır. Ana şifre hiçbir yere kaydedilmez.
+- Bu repoda yalnızca uygulamanın kodu var; hiçbir şifre ya da kasa verisi yok.
+
+## İçerik
+
+| Klasör / dosya | Ne işe yarar |
+| --- | --- |
+| `web/` | Uygulamanın kendisi (tek sayfa). Telefonda ve tarayıcıda bu çalışır. |
+| `main.js` | Windows masaüstü sarmalayıcısı (Electron): sistem tepsisi, otomatik güncelleme. |
+| `.github/workflows/release.yml` | `v*` etiketi gönderilince Windows kurulum dosyasını derleyip Releases'a koyar. |
+| `.github/workflows/pages.yml` | `web/` klasörünü GitHub Pages'te yayınlar. |
+
+## Yeni sürüm çıkarmak
+
+1. `package.json` içindeki `version` değerini artır (ör. `1.2.1`).
+2. Değişikliği gönder ve aynı numarayla etiketle: `git tag v1.2.1 && git push origin main --tags`.
+3. Kurulu uygulamalar yeni sürümü birkaç saat içinde (ya da tepsi menüsünden "Güncellemeleri denetle" ile hemen) indirir.
