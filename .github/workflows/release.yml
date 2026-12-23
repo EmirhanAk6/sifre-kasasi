@@ -1,8 +1,11 @@
-# Yeni sürüm: package.json'daki "version"ı artır, aynı numarayla etiket (ör. v1.2.1) gönder.
-# Bu akış Windows kurulum dosyasını derler ve GitHub Releases'a koyar; kurulu uygulamalar oradan kendini günceller.
+# Yeni sürüm: package.json'daki "version"ı artırıp main'e gönder (ya da v* etiketi gönder).
+# Bu akış Windows kurulum dosyasını derler ve v<sürüm> adıyla GitHub Releases'a koyar
+# (etiketi electron-builder açar); kurulu uygulamalar oradan kendini günceller.
 name: Windows sürümü
 on:
   push:
+    branches: [main]
+    paths: ['package.json']
     tags: ['v*']
   workflow_dispatch:
 permissions:
