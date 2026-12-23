@@ -5,7 +5,7 @@ name: Windows sürümü
 on:
   push:
     branches: [main]
-    paths: ['package.json']
+    paths: ['package.json', '.github/workflows/release.yml']
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -20,6 +20,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Sürüm etiketini aç
+        shell: bash
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          git tag "$V" 2>/dev/null || true
+          git push origin "$V" 2>/dev/null || true
       - run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
