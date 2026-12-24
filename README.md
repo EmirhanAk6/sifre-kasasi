@@ -18,4 +18,4 @@ Yalnızca kendi cihazında çalışan, ana şifreyle kilitlenen kişisel şifre 
 
 1. `package.json` içindeki `version` değerini artır (ör. `1.2.1`).
 2. Değişikliği `main`'e gönder. Akış kurulum dosyasını derler ve `v1.2.1` adıyla Releases'a koyar.
-3. Kurulu uygulamalar yeni sürümü birkaç saat içinde (ya da tepsi menüsünden "Güncellemeleri denetle" ile hemen) indirir.
+3. Kurulu uygulamalar yeni sürümü en geç bir saat içinde (pencere açıldığında da bakar) (ya da tepsi menüsünden "Güncellemeleri denetle" ile hemen) indirir.

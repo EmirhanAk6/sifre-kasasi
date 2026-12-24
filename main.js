@@ -11,7 +11,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null, tray = null, quitting = false, told = false;
 const icon = path.join(__dirname, 'web', 'icon-192.png');
-function show() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+function show() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); checkUpdates(false, true); }
 function lockVault() { win?.webContents.executeJavaScript("document.getElementById('lockNow')?.click()").catch(() => {}); }
 function quit() { quitting = true; app.quit(); }
 
@@ -36,12 +36,14 @@ function createTray() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1100, height: 760, minWidth: 380, minHeight: 500,
-    title: 'Şifre kasası', backgroundColor: '#1240e0',
+    title: `Şifre kasası  v${app.getVersion()}`, backgroundColor: '#1240e0',
     icon: path.join(__dirname, 'web', 'icon-512.png'),
     show: !process.argv.includes('--hidden'),
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, devTools: !app.isPackaged }
   });
+  // Sayfanın <title>'ı pencere başlığını değiştirmesin: başlıkta sürüm numarası görünsün
+  win.on('page-title-updated', e => e.preventDefault());
   win.on('close', e => {
     if (quitting) return;
     e.preventDefault(); win.hide();
@@ -54,9 +56,11 @@ function createWindow() {
 }
 
 /* ---------- otomatik güncelleme ---------- */
-let manualCheck = false, asked = false;
-function checkUpdates(manual) {
+let manualCheck = false, asked = false, lastCheck = 0;
+function checkUpdates(manual, throttled) {
   if (!app.isPackaged) return;
+  if (throttled && Date.now() - lastCheck < 15 * 60 * 1000) return;   // pencere her açıldığında en fazla 15 dakikada bir
+  lastCheck = Date.now();
   manualCheck = manual;
   autoUpdater.checkForUpdates().catch(() => {
     if (manual) dialog.showMessageBox({ type: 'warning', title: 'Şifre kasası', message: 'Güncelleme denetlenemedi. İnternet bağlantını kontrol et.' });
@@ -81,7 +85,7 @@ function setupUpdates() {
     if (response === 0) { quitting = true; autoUpdater.quitAndInstall(true, true); }
   });
   setTimeout(() => checkUpdates(false), 10 * 1000);
-  setInterval(() => checkUpdates(false), 6 * 60 * 60 * 1000);   // arka planda 6 saatte bir
+  setInterval(() => checkUpdates(false), 60 * 60 * 1000);   // arka planda saatte bir
 }
 
 app.on('second-instance', show);
