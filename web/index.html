@@ -10,10 +10,12 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kasa">
 <meta name="mobile-web-app-capable" content="yes">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf5);--mute:light-dark(#5a6072,#98a0b8);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#d5dbef,#263056);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--red:light-dark(#c0242c,#ff7a80);--ok:light-dark(#11734b,#5fd6a0)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#0b0d14;--mute:#5a6072;--zone:#eef2ff;--line:#d5dbef;--blue2:#1240e0;--red:#c0242c;--ok:#11734b}}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;min-height:100vh}
 h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
@@ -198,8 +200,8 @@ dialog h2{font-size:24px;margin-bottom:8px}
   <div class="modes" id="modeList"></div>
   <div id="modeSet" class="hide">
     <div id="mPwBox"><label for="mPw">Onay için ana şifren</label><input id="mPw" type="password" autocomplete="current-password"></div>
-    <div id="mPinBox"><label for="mPin1" id="mPin1L">Yeni PIN</label><input id="mPin1" type="password" inputmode="numeric" autocomplete="off">
-    <label for="mPin2">PIN (tekrar)</label><input id="mPin2" type="password" inputmode="numeric" autocomplete="off"></div>
+    <div id="mPinBox"><label for="mPin1" id="mPin1L">Yeni PIN</label><input id="mPin1" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off">
+    <label for="mPin2">PIN (tekrar)</label><input id="mPin2" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></div>
     <div class="acts"><button class="pri" id="mSave">Giriş yöntemini kaydet</button><button id="mCancel">Vazgeç</button></div>
   </div>
   <div id="mMsg" class="stat" role="status" style="margin-top:8px"></div>
@@ -582,7 +584,7 @@ function drawLock(){
   $('newOnly').classList.toggle('hide', exists);
   $('mp2').required = !exists;
   i.autocomplete = exists ? (pin ? 'off' : 'current-password') : 'new-password';
-  i.inputMode = pin ? 'numeric' : 'text'; i.maxLength = pin ? n : 524288; i.classList.toggle('pin', pin);
+  i.inputMode = pin ? 'numeric' : 'text'; if (pin) i.setAttribute('pattern', '[0-9]*'); else i.removeAttribute('pattern'); i.maxLength = pin ? n : 524288; i.classList.toggle('pin', pin);
   $('mp1L').textContent = pin ? `${n} haneli PIN` : 'Ana şifre';
   $('lockTitle').textContent = exists ? 'Kasa kilitli' : 'Kasanı oluştur';
   $('lockText').textContent = !exists ? 'Tüm şifrelerini koruyacak bir ana şifre belirle. En az 10 karakter; birkaç kelimeden oluşan uzun bir cümle hem güçlü hem akılda kalır.'
@@ -727,6 +729,13 @@ $('expBtn').onclick = async () => {
   const text = JSON.stringify(b.v === 2 ? {app:b.app, v:2, kdf:b.kdf, mode:'pw', fails:0, wraps:{pw:b.wraps.pw}, iv:b.iv, ct:b.ct} : b);
   const d = new Date(), name = `sifre-kasasi-yedek-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
   $('expText').value = text; $('expBox').classList.remove('hide');
+  // Telefonda paylaşma menüsü (Dosyalar'a kaydet, Drive, e-posta…) — dokunmatik cihazlarda indirme yerine
+  try {
+    const file = new File([text], name, {type:'application/json'});
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({files:[file]})) {
+      await navigator.share({files:[file], title:'Şifre kasası yedeği'}); toast('Yedek paylaşıldı'); return;
+    }
+  } catch (e) { if (e.name === 'AbortError') return; }
   try {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], {type:'application/json'})); a.download = name;
