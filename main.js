@@ -102,10 +102,10 @@ app.on('before-quit', () => { quitting = true; });
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   const ses = session.defaultSession;
-  // Ağ erişimi yok: yalnızca uygulamanın kendi dosyaları yüklenir.
-  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|devtools|data|blob):/i.test(d.url) }));
+  // Ağ erişimi: yalnızca uygulamanın kendi dosyaları ve eşleme için GitHub API'si (api.github.com).
+  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !(/^(file|devtools|data|blob):/i.test(d.url) || /^https:\/\/api\.github\.com\//i.test(d.url)) }));
   ses.webRequest.onHeadersReceived((d, cb) => cb({ responseHeaders: { ...d.responseHeaders,
-    'Content-Security-Policy': ["default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; frame-src 'none'"] } }));
+    'Content-Security-Policy': ["default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://api.github.com; object-src 'none'; frame-src 'none'"] } }));
   ses.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'clipboard-sanitized-write'));
   createWindow();
   createTray();

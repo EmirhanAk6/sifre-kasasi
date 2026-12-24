@@ -205,6 +205,18 @@ dialog h2{font-size:24px;margin-bottom:8px}
     <div class="acts"><button class="pri" id="mSave">Giriş yöntemini kaydet</button><button id="mCancel">Vazgeç</button></div>
   </div>
   <div id="mMsg" class="stat" role="status" style="margin-top:8px"></div>
+  <h3 style="margin-top:20px">Cihazlar arası eşleme</h3>
+  <p class="stat">Kasanın şifreli bir kopyası gizli GitHub reponda durur; telefon ve bilgisayar değişiklikleri oradan alır. Kopya yalnızca ana şifrenle açılır, erişim anahtarı ise kasanın içinde şifreli saklanır.</p>
+  <div id="syOffBox">
+    <label for="syRepo">Gizli repo</label><input id="syRepo" placeholder="kullanıcıadı/sifre-kasasi-veri" autocapitalize="off" spellcheck="false">
+    <label for="syTok">Erişim anahtarı</label><input id="syTok" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false" autocomplete="off">
+    <div class="acts"><button class="pri" id="syOn">Eşlemeyi aç</button></div>
+  </div>
+  <div id="syOnBox" class="hide">
+    <div class="field"><code id="syInfo"></code></div>
+    <div class="acts"><button id="syNow">Şimdi eşle</button><button class="pri hide" id="syJoin">Diğer cihazın kasasıyla birleştir</button><button class="danger" id="syOff">Eşlemeyi kapat</button></div>
+  </div>
+  <div id="syMsg" class="stat" role="status" style="margin-top:8px"></div>
   <h3 style="margin-top:20px">Yedek</h3>
   <p class="stat">Yedek dosyası da ana şifrenle şifrelidir. Telefonunu kaybedersen ya da tarayıcı verilerini silersen kasanı yalnızca bir yedekle geri getirebilirsin.</p>
   <div class="acts" style="margin-top:0">
@@ -326,7 +338,7 @@ async function openWith(blob, how, secret){
   }
   const w = blob.wraps || {};
   const dek = how === 'pw' ? await secretUnwrap(w.pw, secret) : how === 'pin' ? await secretUnwrap(w.pin, secret) : await devUnwrap(w.dev);
-  return {dek, data: await decData(dek, blob), meta:{mode: blob.mode || 'pw', fails: 0, wraps: {...w}}};
+  return {dek, data: await decData(dek, blob), meta:{mode: blob.mode || 'pw', fails: 0, wraps: {...w}, pwAt: blob.pwAt || 0}};
 }
 // Önce ana şifre ile, olmazsa yedeğin kendi biçimine göre açar (yedek içe aktarmada kullanılır)
 const unseal = (blob, pw) => openWith(blob, 'pw', pw);
@@ -343,10 +355,11 @@ function groups(){
   return [...g, ...extra];
 }
 const gOpts = cur => ['', ...groups()].map(g => `<option value="${esc(g)}"${g===(cur||'')?' selected':''}>${g ? esc(g) : 'Grupsuz'}</option>`).join('');
-async function save(){
+async function saveLocal(){
   S.data.settings = settings();
-  await store({app:'sifre-kasasi', v:2, kdf:'PBKDF2-SHA256', mode:S.meta.mode, fails:S.meta.fails || 0, wraps:S.meta.wraps, ...(await encData(S.dek, S.data))});
+  await store({app:'sifre-kasasi', v:2, kdf:'PBKDF2-SHA256', mode:S.meta.mode, fails:S.meta.fails || 0, wraps:S.meta.wraps, pwAt:S.meta.pwAt || 0, ...(await encData(S.dek, S.data))});
 }
+async function save(){ await saveLocal(); scheduleSync(); }
 
 /* ---------- şifre gücü ve üretici ---------- */
 function strength(p){
@@ -413,7 +426,7 @@ function render(){
     + '<button class="mg" id="grpBtn">Grupları düzenle</button>';
   const list = items.filter(i => (!cat || (cat === NONE ? !i.cat : i.cat === cat)) && (!q || [i.name,i.user,i.url,i.note,i.cat].some(x => norm(x).includes(q))))
                     .sort((a,b) => a.name.localeCompare(b.name,'tr'));
-  $('stat').textContent = `${items.length} kayıt, ${gs.length} grup` + (list.length !== items.length ? `, ${list.length} gösteriliyor` : '');
+  $('stat').textContent = `${items.length} kayıt, ${gs.length} grup` + (list.length !== items.length ? `, ${list.length} gösteriliyor` : '') + syncNote();
   const closed = settings().closed, row = i => `
     <div class="item${i.id===sel?' sel':''}" tabindex="0" data-id="${i.id}">
       <div class="av" style="background:${color(i.name)}">${esc([...i.name][0]?.toLocaleUpperCase('tr') || '?')}</div>
@@ -471,7 +484,13 @@ $('detail').addEventListener('change', async e => {
 });
 
 /* ---------- grupları düzenle ---------- */
-function setGroups(g){ S.data.groups = [...new Set(g.filter(Boolean))]; }
+function setGroups(g){
+  const before = new Set(groups()), now = Date.now(), next = [...new Set(g.filter(Boolean))];
+  S.data.groupsAt ||= {}; S.data.groupsDeleted ||= {};
+  for (const x of next) if (!before.has(x) || !S.data.groupsAt[x]) S.data.groupsAt[x] = now;
+  for (const x of before) if (!next.includes(x)) S.data.groupsDeleted[x] = now;
+  S.data.groups = next;
+}
 function openGrp(){ setGroups(groups()); drawGrp(); $('grpNew').value = ''; $('grp').showModal(); }
 function drawGrp(){
   const g = S.data.groups;
@@ -529,7 +548,8 @@ $('detail').addEventListener('click', async e => {
   if (a === 'ed') openEdit(i);
   if (a === 'x') { sel = null; render(); }
   if (a === 'del' && await ask('Kaydı sil', `“${i.name}” kalıcı olarak silinsin mi?`)) {
-    S.data.items = S.data.items.filter(x => x !== i); sel = null; await save(); render(); toast('Kayıt silindi');
+    S.data.items = S.data.items.filter(x => x !== i); (S.data.deleted ||= {})[i.id] = Date.now();
+    sel = null; await save(); render(); toast('Kayıt silindi');
   }
 });
 
@@ -626,10 +646,10 @@ async function unlock(secret){
   }
   $('mp1').value = $('mp2').value = '';
   $('lock').classList.add('hide'); $('app').classList.remove('hide');
-  applySettings(); render(); bump();
+  applySettings(); render(); bump(); syncNow();
   return true;
 }
-function lock(){ if (S?.meta.mode === 'none' && exists) return; S = null; sel = null; shown = false; $('list').innerHTML = $('detail').innerHTML = ''; $('q').value = ''; showLock(); }
+function lock(){ if (S?.meta.mode === 'none' && exists) return; needJoin = null; syncErr = ''; clearTimeout(syncT); S = null; sel = null; shown = false; $('list').innerHTML = $('detail').innerHTML = ''; $('q').value = ''; showLock(); }
 $('mp1').addEventListener('input', () => { if (!exists) meter($('mpMeter'), $('mp1').value); });
 $('lockForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -712,13 +732,13 @@ $('mSave').onclick = async () => {
     if (pin) w.pin = await secretWrap(S.dek, p1, PIN_ITER);
     if (pick === 'none') w.dev = await devWrap(S.dek);
     const old = S.meta;
-    S.meta = {mode: pick, fails: 0, wraps: w};
+    S.meta = {mode: pick, fails: 0, wraps: w, pwAt: old.pwAt};
     try { await save(); } catch (e) { S.meta = old; return say('Kaydedilemedi: ' + e.message, 1); }
     applySettings(); bump(); resetModes();
     say(pick === 'pw' ? 'Artık kasa ana şifreyle açılacak.' : pick === 'none' ? 'Artık kasa şifresiz açılacak. Ana şifren yedekler ve ayarlar için geçerli kalıyor.' : `Artık kasa ${n} haneli PIN ile açılacak. PIN'i unutursan ana şifrenle girebilirsin.`);
   } finally { btn.disabled = false; btn.textContent = 'Giriş yöntemini kaydet'; }
 };
-$('menuBtn').onclick = () => { applySettings(); resetModes(); $('expBox').classList.add('hide'); $('cMsg').textContent = ''; $('menu').showModal(); };
+$('menuBtn').onclick = () => { applySettings(); resetModes(); $('expBox').classList.add('hide'); $('cMsg').textContent = ''; drawSync(); $('menu').showModal(); };
 $('menuClose').onclick = () => $('menu').close();
 $('sLock').onchange = async () => { S.data.settings = {...settings(), lock:+$('sLock').value}; await save(); bump(); toast('Kaydedildi'); };
 $('sClip').onchange = async () => { S.data.settings = {...settings(), clip:+$('sClip').value}; await save(); toast('Kaydedildi'); };
@@ -784,6 +804,7 @@ $('cBtn').onclick = async () => {
     try { await secretUnwrap(S.meta.wraps.pw, o); } catch (e) { return say('Mevcut ana şifre yanlış.', 1); }
     const old = S.meta.wraps.pw;
     S.meta.wraps.pw = await secretWrap(S.dek, n, ITER);   // PIN / şifresiz giriş olduğu gibi çalışmaya devam eder
+    S.meta.pwAt = Date.now();                             // eşlenen diğer cihazlar da yeni ana şifreye geçer
     try { await save(); } catch (e) { S.meta.wraps.pw = old; return say('Kaydedilemedi: ' + e.message, 1); }
     $('cOld').value = $('cNew').value = $('cNew2').value = '';
     say('Ana şifre değiştirildi. Kasayı artık yeni şifreyle açacaksın. Eski yedekler eski şifreyle açılır, yeni bir yedek almanı öneririm.');
@@ -795,6 +816,130 @@ $('wipeBtn').onclick = async () => {
   if (!await ask('Kasayı sil', 'Bu cihazdaki tüm kayıtlar silinecek. Yedeğin yoksa geri getirilemez. Emin misin?')) return;
   await wipe(); exists = false; S = null; lock();
 };
+
+/* ---------- cihazlar arası eşleme ----------
+   Uzak dosya (kasa.json) yerel kasayla aynı biçimdedir ama yalnızca ana şifre sarmalını taşır; PIN / cihaz
+   anahtarı, ayarlar ve erişim anahtarı uzağa gitmez. Eşlenen cihazlar aynı veri anahtarını (DEK) kullanır.
+   Birleştirme: kayıtlar kimliğe göre, en son değiştirilen kazanır; silmeler zaman damgalı "mezar taşı" ile
+   taşınır, böylece bir cihazda silinen kayıt diğerinden geri gelmez. */
+const SYNC_FILE = 'kasa.json';
+let syncing = false, syncT = null, syncErr = '', needJoin = null;
+const shared = d => ({items: d.items || [], groups: d.groups || [], groupsAt: d.groupsAt || {}, groupsDeleted: d.groupsDeleted || {}, deleted: d.deleted || {}});
+function mergeData(a, b){
+  const maxMap = (x, y) => { const o = {...x}; for (const [k, t] of Object.entries(y || {})) o[k] = Math.max(o[k] || 0, t); return o; };
+  const deleted = maxMap(a.deleted, b.deleted), groupsAt = maxMap(a.groupsAt, b.groupsAt), groupsDeleted = maxMap(a.groupsDeleted, b.groupsDeleted);
+  const m = new Map();
+  for (const it of [...a.items, ...b.items]) { const c = m.get(it.id); if (!c || (it.upd || 0) > (c.upd || 0)) m.set(it.id, it); }
+  const items = [...m.values()].filter(it => !((deleted[it.id] || 0) >= (it.upd || 0)));
+  const groups = [...new Set([...a.groups, ...b.groups])].filter(g => (groupsAt[g] || 1) > (groupsDeleted[g] || 0));
+  return {items, groups, groupsAt, groupsDeleted, deleted};
+}
+const canon = d => JSON.stringify({...shared(d), items: [...(d.items || [])].sort((x, y) => x.id < y.id ? -1 : 1)});
+async function gh(method, path, body){
+  const r = await fetch('https://api.github.com' + path, {method, cache: 'no-store',
+    headers: {Authorization: 'Bearer ' + S.data.sync.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? {'Content-Type': 'application/json'} : {})},
+    body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 404 && method === 'GET') return null;
+  if (!r.ok) { const e = new Error(r.status === 401 ? 'Erişim anahtarı geçersiz ya da süresi dolmuş.' : r.status === 403 || r.status === 404 ? 'Erişim anahtarının bu repoya izni yok ya da repo bulunamadı.' : r.status === 409 || r.status === 422 ? 'çakışma' : `GitHub hatası (${r.status}).`); e.status = r.status; throw e; }
+  return r.json();
+}
+async function pullRemote(){
+  const r = await gh('GET', `/repos/${S.data.sync.repo}/contents/${SYNC_FILE}`);
+  return r ? {sha: r.sha, blob: JSON.parse(atob(r.content.replace(/\s/g, '')))} : {sha: null, blob: null};
+}
+async function remotePayload(){
+  return {app: 'sifre-kasasi', v: 2, kdf: 'PBKDF2-SHA256', mode: 'pw', wraps: {pw: S.meta.wraps.pw}, pwAt: S.meta.pwAt || 0, ...(await encData(S.dek, shared(S.data)))};
+}
+function syncNote(){
+  const y = S?.data.sync; if (!y) return '';
+  if (needJoin) return ' · eşleme bekliyor';
+  if (syncErr) return ' · eşleme hatası';
+  return y.last ? ` · eşlendi ${new Date(y.last).toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'})}` : '';
+}
+function scheduleSync(){ if (!S?.data.sync) return; clearTimeout(syncT); syncT = setTimeout(syncNow, 2500); }
+async function syncNow(){
+  if (!S?.data.sync || syncing || needJoin) return;
+  syncing = true;
+  try {
+    for (let tries = 0; tries < 3; tries++) {
+      const {sha, blob} = await pullRemote();
+      let rd = null;
+      if (blob) {
+        try { rd = await decData(S.dek, blob); }
+        catch (e) { needJoin = {sha, blob}; throw new Error('Bu cihazın kasası, eşlemedeki kasayla henüz birleştirilmedi.'); }
+        const merged = mergeData(shared(S.data), rd);
+        const pwNewer = (blob.pwAt || 0) > (S.meta.pwAt || 0);
+        if (pwNewer) { S.meta.wraps.pw = blob.wraps.pw; S.meta.pwAt = blob.pwAt; }
+        if (canon(merged) !== canon(S.data) || pwNewer) { Object.assign(S.data, merged); await saveLocal(); render(); }
+        if (canon(merged) === canon(rd) && !((S.meta.pwAt || 0) > (blob.pwAt || 0))) break;   // uzak zaten güncel
+      }
+      try {
+        await gh('PUT', `/repos/${S.data.sync.repo}/contents/${SYNC_FILE}`, {message: 'Kasa eşlemesi', content: btoa(JSON.stringify(await remotePayload())), ...(sha ? {sha} : {})});
+        break;
+      } catch (e) { if (e.status === 409 || e.status === 422) continue; throw e; }   // arada başka cihaz yazdı: yeniden çek ve birleştir
+    }
+    S.data.sync.last = Date.now(); syncErr = '';
+    await saveLocal();
+  } catch (e) { syncErr = e.message; }
+  finally { syncing = false; if (S) { render(); if ($('menu').open) drawSync(); } }
+}
+function drawSync(){
+  const y = S.data.sync, msg = $('syMsg');
+  $('syOffBox').classList.toggle('hide', !!y); $('syOnBox').classList.toggle('hide', !y);
+  $('syJoin').classList.toggle('hide', !needJoin);
+  if (y) $('syInfo').textContent = `${y.repo}` + (y.last ? ` · son eşleme ${new Date(y.last).toLocaleString('tr-TR')}` : '');
+  msg.textContent = needJoin ? 'Bu cihazdaki kayıtları eşlemedeki kasayla birleştirmek için “Diğer cihazın kasasıyla birleştir”e dokun.' : syncErr;
+  msg.style.color = needJoin || syncErr ? 'var(--red)' : 'var(--mute)';
+}
+async function joinRemote(){
+  const {blob} = needJoin;
+  const pw = await askPw('Eşlemedeki kasanın ana şifresi', 'Diğer cihazda kullandığın ana şifreyi yaz. Bu cihaz da bundan sonra o ana şifreyi kullanacak.');
+  if (pw == null) return;
+  $('menu').showModal();
+  let dek;
+  try { dek = await secretUnwrap(blob.wraps.pw, pw); } catch (e) { syncErr = 'Ana şifre yanlış.'; drawSync(); return; }
+  const merged = mergeData(shared(S.data), await decData(dek, blob));
+  const hadPin = /^pin/.test(S.meta.mode);
+  S.dek = dek; Object.assign(S.data, merged);
+  S.meta = {mode: S.meta.mode === 'none' ? 'none' : 'pw', fails: 0, wraps: {pw: blob.wraps.pw, ...(S.meta.mode === 'none' ? {dev: await devWrap(dek)} : {})}, pwAt: blob.pwAt || Date.now()};
+  needJoin = null; syncErr = '';
+  await saveLocal(); render(); await syncNow();
+  applySettings(); resetModes();
+  const m = $('syMsg'); m.style.color = 'var(--ok)';
+  m.textContent = 'Kasalar birleştirildi ve eşleme açık.' + (hadPin ? ' Yeni veri anahtarı nedeniyle PIN kapatıldı; istersen Giriş yöntemi bölümünden yeniden belirle.' : '');
+}
+$('syJoin').onclick = () => { $('menu').close(); joinRemote(); };
+$('syOn').onclick = async () => {
+  const repo = $('syRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, ''), token = $('syTok').value.trim(), msg = $('syMsg'), btn = $('syOn');
+  const say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? 'var(--red)' : 'var(--ok)'; };
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return say('Repo adını kullanıcıadı/repo biçiminde yaz.', 1);
+  if (!token) return say('Erişim anahtarını yapıştır.', 1);
+  btn.disabled = true; say('GitHub’a bağlanılıyor…');
+  const prev = S.data.sync;
+  S.data.sync = {repo, token};
+  try {
+    const info = await gh('GET', `/repos/${repo}`);
+    if (!info) throw new Error('Erişim anahtarının bu repoya izni yok ya da repo bulunamadı.');
+    if (!info.private) throw new Error('Bu repo herkese açık. Eşleme için gizli (Private) bir repo kullan.');
+    if (info.permissions && !info.permissions.push) throw new Error('Erişim anahtarının bu repoya yazma izni yok (Contents: Read and write).');
+    await saveLocal(); $('syTok').value = '';
+    await syncNow();
+    drawSync();
+    if (!needJoin && !syncErr) say('Eşleme açık. Değişiklikler bu cihazla diğer cihazlar arasında kendiliğinden aktarılacak.');
+  } catch (e) { S.data.sync = prev; say(e.message, 1); }
+  finally { btn.disabled = false; }
+};
+$('syNow').onclick = async () => { $('syMsg').textContent = 'Eşleniyor…'; await syncNow(); drawSync(); if (!syncErr && !needJoin) { $('syMsg').style.color = 'var(--ok)'; $('syMsg').textContent = 'Eşlendi.'; } };
+$('syOff').onclick = async () => {
+  $('menu').close();
+  const ok = await ask('Eşlemeyi kapat', 'Bu cihaz artık eşlenmeyecek ve erişim anahtarı bu cihazdan silinecek. Kayıtların bu cihazda kalır; GitHub’daki şifreli kopya silinmez.');
+  $('menu').showModal();
+  if (!ok) return;
+  delete S.data.sync; needJoin = null; syncErr = '';
+  await saveLocal(); render(); drawSync(); $('syMsg').textContent = 'Eşleme kapatıldı.';
+};
+setInterval(() => { if (S && !document.hidden) syncNow(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S) syncNow(); });
 
 /* ---------- başlangıç ---------- */
 addEventListener('resize', () => { if (S) detail(); });
