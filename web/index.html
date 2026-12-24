@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Şifre kasası</title>
-<meta name="claude:search" content="Yalnızca cihazda çalışan, ana şifreyle kilitlenen kişisel şifre kasası. Uygulama hesaplarını kullanıcı adı, şifre ve notla kaydedip kendi oluşturduğu gruplara ayırır, arar, güçlü şifre üretir ve şifreli yedek alır. Mavi başlık şeridi olan sade, yoğun bir liste arayüzü; password manager, vault, keychain benzeri.">
+<meta name="claude:search" content="Yalnızca cihazda çalışan, ana şifre, PIN ya da şifresiz girişle açılan kişisel şifre kasası. Uygulama hesaplarını kullanıcı adı, şifre ve notla kaydedip kendi oluşturduğu gruplara ayırır, arar, güçlü şifre üretir ve şifreli yedek alır. Mavi başlık şeridi olan sade, yoğun bir liste arayüzü; password manager, vault, keychain benzeri.">
 <meta name="theme-color" content="#1240e0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -89,6 +89,15 @@ dialog h2{font-size:24px;margin-bottom:8px}
 .grow span{color:var(--mute);font-size:14px;padding:0 4px}
 .grow button{padding:0 10px;min-width:44px}
 @media(max-width:600px){header h1{flex-basis:100%}header button{flex:1;padding:0 8px}}
+#lock .alt{background:transparent;border:0;color:#fff;text-decoration:underline;width:100%;margin-top:6px;font-size:15px}
+#lock input.pin{font-size:28px;letter-spacing:.5em;text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace}
+.modes{display:grid;gap:8px}
+.mode{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;margin:0;color:var(--ink);font-size:15px}
+.mode:has(input:checked){border-color:var(--blue2);background:var(--zone)}
+.mode input{width:20px;height:20px;min-height:0;margin:2px 0 0;accent-color:var(--blue)}
+.mode b{font-size:16px}
+.mode small{grid-column:2/4;color:var(--mute);font-size:14px;line-height:1.45}
+.lvl{font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;color:#fff;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -101,7 +110,7 @@ dialog h2{font-size:24px;margin-bottom:8px}
     <h1 id="lockTitle">Şifre kasası</h1>
     <p id="lockText">Kasanı açmak için ana şifreni yaz.</p>
     <form id="lockForm" autocomplete="off">
-      <label for="mp1">Ana şifre</label>
+      <label for="mp1" id="mp1L">Ana şifre</label>
       <input id="mp1" type="password" autocomplete="current-password" required>
       <div id="newOnly" class="hide">
         <div class="meter"><i id="mpMeter"></i></div>
@@ -109,6 +118,7 @@ dialog h2{font-size:24px;margin-bottom:8px}
         <input id="mp2" type="password" autocomplete="new-password">
       </div>
       <button class="pri" id="lockBtn" type="submit">Kasayı aç</button>
+      <button class="alt hide" id="altBtn" type="button"></button>
       <div class="err" id="lockErr" role="alert"></div>
     </form>
     <small id="lockNote">Şifrelerin yalnızca bu cihazda, ana şifrenden türetilen anahtarla (PBKDF2-SHA256 + AES-256-GCM) şifreli olarak saklanır. Ana şifre hiçbir yerde kaydedilmez; unutursan kasa açılamaz.</small>
@@ -183,6 +193,16 @@ dialog h2{font-size:24px;margin-bottom:8px}
     <option value="60">1 dakika sonra</option>
     <option value="0">Silme</option>
   </select>
+  <h3 style="margin-top:20px">Giriş yöntemi</h3>
+  <p class="stat">Kasayı açarken ne isteneceğini seç. Ana şifren her yöntemde geçerli kalır; yedekler ve ayarlar için o kullanılır.</p>
+  <div class="modes" id="modeList"></div>
+  <div id="modeSet" class="hide">
+    <div id="mPwBox"><label for="mPw">Onay için ana şifren</label><input id="mPw" type="password" autocomplete="current-password"></div>
+    <div id="mPinBox"><label for="mPin1" id="mPin1L">Yeni PIN</label><input id="mPin1" type="password" inputmode="numeric" autocomplete="off">
+    <label for="mPin2">PIN (tekrar)</label><input id="mPin2" type="password" inputmode="numeric" autocomplete="off"></div>
+    <div class="acts"><button class="pri" id="mSave">Giriş yöntemini kaydet</button><button id="mCancel">Vazgeç</button></div>
+  </div>
+  <div id="mMsg" class="stat" role="status" style="margin-top:8px"></div>
   <h3 style="margin-top:20px">Yedek</h3>
   <p class="stat">Yedek dosyası da ana şifrenle şifrelidir. Telefonunu kaybedersen ya da tarayıcı verilerini silersen kasanı yalnızca bir yedekle geri getirebilirsin.</p>
   <div class="acts" style="margin-top:0">
@@ -277,19 +297,40 @@ async function derive(pw, salt, iter){
   const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
 }
-async function seal(key, salt, iter, data){
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, enc.encode(JSON.stringify(data)));
-  return {app:'sifre-kasasi', v:1, kdf:'PBKDF2-SHA256', iter, salt:b64(salt), iv:b64(iv), ct:b64(ct)};
+/* Kasa dosyası (v2): kayıtlar rastgele bir veri anahtarıyla (DEK) şifrelenir. DEK ayrıca "sarılır":
+   - wraps.pw : ana şifreden türetilen anahtarla (her zaman var; kurtarma, yedek ve ayarlar için)
+   - wraps.pin: PIN'den türetilen anahtarla (PIN girişi seçildiyse)
+   - wraps.dev: dosyada duran bir cihaz anahtarıyla (şifresiz giriş seçildiyse)
+   Eski (v1) kasalar ana şifreyle ilk açılışta bu biçime dönüştürülür. */
+const PIN_ITER = 1000000, MAX_FAILS = 5;
+const iv12 = () => crypto.getRandomValues(new Uint8Array(12));
+const newDek = () => crypto.subtle.generateKey({name:'AES-GCM', length:256}, true, ['encrypt','decrypt']);
+async function wrap(dek, kek){ const iv = iv12(); return {iv:b64(iv), ct:b64(await crypto.subtle.encrypt({name:'AES-GCM', iv}, kek, await crypto.subtle.exportKey('raw', dek)))}; }
+async function unwrap(w, kek){ const raw = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(w.iv)}, kek, unb64(w.ct)); return crypto.subtle.importKey('raw', raw, 'AES-GCM', true, ['encrypt','decrypt']); }
+async function secretWrap(dek, secret, iter){ const salt = crypto.getRandomValues(new Uint8Array(16)); return {salt:b64(salt), iter, ...(await wrap(dek, await derive(secret, salt, iter)))}; }
+const secretUnwrap = async (w, secret) => unwrap(w, await derive(secret, unb64(w.salt), w.iter));   // yanlışsa hata fırlatır
+async function devWrap(dek){ const raw = crypto.getRandomValues(new Uint8Array(32)); return {key:b64(raw), ...(await wrap(dek, await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt'])))}; }
+const devUnwrap = async w => unwrap(w, await crypto.subtle.importKey('raw', unb64(w.key), 'AES-GCM', false, ['decrypt']));
+async function encData(dek, data){ const iv = iv12(); return {iv:b64(iv), ct:b64(await crypto.subtle.encrypt({name:'AES-GCM', iv}, dek, enc.encode(JSON.stringify(data))))}; }
+const decData = async (dek, b) => JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(b.iv)}, dek, unb64(b.ct))));
+// how: 'pw' (ana şifre), 'pin' ya da 'dev' (şifresiz)
+async function openWith(blob, how, secret){
+  if ((blob.v || 1) === 1) {
+    if (how !== 'pw') throw new Error('Bu kasa yalnızca ana şifreyle açılır.');
+    const key = await derive(secret, unb64(blob.salt), blob.iter);
+    const data = JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(blob.iv)}, key, unb64(blob.ct))));
+    const dek = await newDek();
+    return {dek, data, meta:{mode:'pw', fails:0, wraps:{pw: await secretWrap(dek, secret, ITER)}}, migrated:true};
+  }
+  const w = blob.wraps || {};
+  const dek = how === 'pw' ? await secretUnwrap(w.pw, secret) : how === 'pin' ? await secretUnwrap(w.pin, secret) : await devUnwrap(w.dev);
+  return {dek, data: await decData(dek, blob), meta:{mode: blob.mode || 'pw', fails: 0, wraps: {...w}}};
 }
-async function unseal(blob, pw){
-  const salt = unb64(blob.salt), key = await derive(pw, salt, blob.iter);
-  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(blob.iv)}, key, unb64(blob.ct)); // yanlış şifrede hata fırlatır
-  return {key, salt, iter:blob.iter, data:JSON.parse(dec.decode(pt))};
-}
+// Önce ana şifre ile, olmazsa yedeğin kendi biçimine göre açar (yedek içe aktarmada kullanılır)
+const unseal = (blob, pw) => openWith(blob, 'pw', pw);
 
 /* ---------- durum ---------- */
-let S = null;          // {key, salt, iter, data:{items:[], settings:{}}}
+let S = null;          // {dek, meta:{mode, fails, wraps}, data:{items:[], groups:[], settings:{}}}
 let sel = null, cat = '', exists = false;
 const NONE = '\u0001yok', NEW = '\u0001yeni';
 const settings = () => Object.assign({lock:5, clip:20, closed:[]}, S.data.settings || {});
@@ -300,7 +341,10 @@ function groups(){
   return [...g, ...extra];
 }
 const gOpts = cur => ['', ...groups()].map(g => `<option value="${esc(g)}"${g===(cur||'')?' selected':''}>${g ? esc(g) : 'Grupsuz'}</option>`).join('');
-async function save(){ S.data.settings = settings(); await store(await seal(S.key, S.salt, S.iter, S.data)); }
+async function save(){
+  S.data.settings = settings();
+  await store({app:'sifre-kasasi', v:2, kdf:'PBKDF2-SHA256', mode:S.meta.mode, fails:S.meta.fails || 0, wraps:S.meta.wraps, ...(await encData(S.dek, S.data))});
+}
 
 /* ---------- şifre gücü ve üretici ---------- */
 function strength(p){
@@ -522,19 +566,68 @@ $('editForm').addEventListener('submit', async e => {
 });
 
 /* ---------- kilit / kurulum ---------- */
-function showLock(){
+let lockBlob = null, how = 'pw';
+const pinLen = b => b?.v === 2 && /^pin[46]$/.test(b.mode) && b.wraps?.pin ? +b.mode[3] : 0;
+async function showLock(keepMsg){
   $('app').classList.add('hide'); $('lock').classList.remove('hide');
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
-  $('mp1').value = $('mp2').value = ''; $('lockErr').textContent = '';
+  $('mp1').value = $('mp2').value = ''; if (!keepMsg) $('lockErr').textContent = '';
+  lockBlob = exists ? await load() : null;
+  if (exists && lockBlob?.v === 2 && lockBlob.mode === 'none' && lockBlob.wraps?.dev) { how = 'dev'; return unlock(); }
+  if (how !== 'pw' || !keepMsg) how = pinLen(lockBlob) ? 'pin' : 'pw';
+  drawLock();
+}
+function drawLock(){
+  const n = pinLen(lockBlob), pin = how === 'pin', i = $('mp1');
   $('newOnly').classList.toggle('hide', exists);
   $('mp2').required = !exists;
-  $('mp1').autocomplete = exists ? 'current-password' : 'new-password';
+  i.autocomplete = exists ? (pin ? 'off' : 'current-password') : 'new-password';
+  i.inputMode = pin ? 'numeric' : 'text'; i.maxLength = pin ? n : 524288; i.classList.toggle('pin', pin);
+  $('mp1L').textContent = pin ? `${n} haneli PIN` : 'Ana şifre';
   $('lockTitle').textContent = exists ? 'Kasa kilitli' : 'Kasanı oluştur';
-  $('lockText').textContent = exists ? 'Kasanı açmak için ana şifreni yaz.' : 'Tüm şifrelerini koruyacak bir ana şifre belirle. En az 10 karakter; birkaç kelimeden oluşan uzun bir cümle hem güçlü hem akılda kalır.';
+  $('lockText').textContent = !exists ? 'Tüm şifrelerini koruyacak bir ana şifre belirle. En az 10 karakter; birkaç kelimeden oluşan uzun bir cümle hem güçlü hem akılda kalır.'
+    : pin ? `Kasanı açmak için ${n} haneli PIN'ini gir.` : 'Kasanı açmak için ana şifreni yaz.';
   $('lockBtn').textContent = exists ? 'Kasayı aç' : 'Kasayı oluştur';
-  setTimeout(() => $('mp1').focus(), 50);
+  $('altBtn').classList.toggle('hide', !exists || !n);
+  $('altBtn').textContent = pin ? 'Ana şifreyle gir' : 'PIN ile gir';
+  setTimeout(() => i.focus(), 50);
 }
-function lock(){ S = null; sel = null; shown = false; $('list').innerHTML = $('detail').innerHTML = ''; $('q').value = ''; showLock(); }
+$('altBtn').onclick = () => { how = how === 'pin' ? 'pw' : 'pin'; $('mp1').value = ''; $('lockErr').textContent = ''; drawLock(); };
+$('mp1').addEventListener('input', () => {
+  if (how !== 'pin') return;
+  const i = $('mp1'); i.value = i.value.replace(/\D/g, '');
+  if (i.value.length === pinLen(lockBlob)) $('lockForm').requestSubmit();
+});
+async function unlock(secret){
+  const err = $('lockErr');
+  try {
+    const r = await openWith(lockBlob, how, secret);
+    S = {dek: r.dek, data: r.data, meta: r.meta};
+    if (r.migrated || (lockBlob.fails || 0) > 0) await save();
+  } catch (x) {
+    S = null;
+    if (how === 'pin') {
+      lockBlob.fails = (lockBlob.fails || 0) + 1;
+      if (lockBlob.fails >= MAX_FAILS) {
+        delete lockBlob.wraps.pin; lockBlob.mode = 'pw'; lockBlob.fails = 0;
+        await store(lockBlob).catch(() => {});
+        how = 'pw'; $('mp1').value = ''; drawLock();
+        err.textContent = `${MAX_FAILS} kez yanlış PIN girildi. Güvenliğin için PIN kapatıldı; ana şifrenle gir.`;
+      } else {
+        await store(lockBlob).catch(() => {});
+        err.textContent = `PIN yanlış. Kalan deneme hakkı: ${MAX_FAILS - lockBlob.fails}`;
+        $('mp1').value = '';
+      }
+    } else err.textContent = how === 'dev' ? 'Kasa açılamadı. Ana şifrenle gir.' : 'Ana şifre yanlış.';
+    if (how === 'dev') { how = 'pw'; drawLock(); }
+    return false;
+  }
+  $('mp1').value = $('mp2').value = '';
+  $('lock').classList.add('hide'); $('app').classList.remove('hide');
+  applySettings(); render(); bump();
+  return true;
+}
+function lock(){ if (S?.meta.mode === 'none' && exists) return; S = null; sel = null; shown = false; $('list').innerHTML = $('detail').innerHTML = ''; $('q').value = ''; showLock(); }
 $('mp1').addEventListener('input', () => { if (!exists) meter($('mpMeter'), $('mp1').value); });
 $('lockForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -544,21 +637,20 @@ $('lockForm').addEventListener('submit', async e => {
     if (pw.length < 10) { err.textContent = 'Ana şifre en az 10 karakter olmalı.'; return; }
     if (pw !== $('mp2').value) { err.textContent = 'İki şifre aynı değil.'; return; }
   }
+  if (exists && how === 'pin' && !/^\d+$/.test(pw)) { err.textContent = 'PIN yalnızca rakamlardan oluşur.'; return; }
   btn.disabled = true; btn.textContent = exists ? 'Açılıyor…' : 'Oluşturuluyor…';
   try {
-    if (exists) {
-      S = await unseal(await load(), pw);
-    } else {
-      const salt = crypto.getRandomValues(new Uint8Array(16));
-      S = {key: await derive(pw, salt, ITER), salt, iter: ITER, data: {items: [], settings: {}}};
+    if (exists) await unlock(pw);
+    else {
+      const dek = await newDek();
+      S = {dek, meta: {mode: 'pw', fails: 0, wraps: {pw: await secretWrap(dek, pw, ITER)}}, data: {items: [], groups: [], settings: {}}};
       await save(); exists = true; persist();
+      $('mp1').value = $('mp2').value = '';
+      $('lock').classList.add('hide'); $('app').classList.remove('hide');
+      applySettings(); render(); bump();
     }
-    $('mp1').value = $('mp2').value = '';
-    $('lock').classList.add('hide'); $('app').classList.remove('hide');
-    applySettings(); render(); bump();
   } catch (x) {
-    S = null;
-    err.textContent = exists ? 'Ana şifre yanlış.' : (x.message || 'Kasa oluşturulamadı.');
+    S = null; err.textContent = x.message || 'Kasa oluşturulamadı.';
   }
   btn.disabled = false; btn.textContent = exists ? 'Kasayı aç' : 'Kasayı oluştur';
 });
@@ -566,7 +658,7 @@ $('lockNow').onclick = lock;
 
 /* otomatik kilit */
 let idle;
-function bump(){ if (!S) return; clearTimeout(idle); idle = setTimeout(lock, settings().lock * 60000); }
+function bump(){ clearTimeout(idle); if (!S || S.meta.mode === 'none') return; idle = setTimeout(lock, settings().lock * 60000); }
 for (const ev of ['pointerdown','keydown','scroll','touchstart']) addEventListener(ev, bump, {passive:true, capture:true});
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
@@ -575,14 +667,64 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- ayarlar ---------- */
-function applySettings(){ const s = settings(); $('sLock').value = s.lock; $('sClip').value = s.clip; }
-$('menuBtn').onclick = () => { applySettings(); $('expBox').classList.add('hide'); $('cMsg').textContent = ''; $('menu').showModal(); };
+function applySettings(){
+  const s = settings(), none = S.meta.mode === 'none';
+  $('sLock').value = s.lock; $('sClip').value = s.clip;
+  $('sLock').disabled = none; $('lockNow').classList.toggle('hide', none);
+}
+const MODES = [
+  {id:'pw',   t:'Ana şifre',     lvl:'Güçlü',     c:'#11734b', d:'En güvenlisi. Kasayı her açışta ana şifreni yazarsın.'},
+  {id:'pin6', t:'6 haneli PIN',  lvl:'Orta',      c:'#9a6a00', d:'Hızlı giriş. 5 yanlış denemede PIN kapanır ve ana şifre istenir. Ama kasa dosyası bu cihazdan kopyalanırsa 6 haneli PIN, uzun bir ana şifreye göre çok daha kolay kırılır.'},
+  {id:'pin4', t:'4 haneli PIN',  lvl:'Zayıf',     c:'#c0242c', d:'En hızlı PIN. Aynı 5 deneme sınırı var; ama yalnızca 10.000 olasılık olduğundan kasa dosyası kopyalanırsa birkaç saatte kırılabilir.'},
+  {id:'none', t:'Şifresiz',      lvl:'Korumasız', c:'#5a6072', d:'Uygulama açılınca kasa doğrudan açılır, otomatik kilit çalışmaz. Kayıtlar diskte şifreli durur ama anahtarı da yanındadır: cihazını açabilen herkes şifrelerini görebilir.'}
+];
+let pick = 'pw';
+function drawModes(){
+  $('modeList').innerHTML = MODES.map(m => `<label class="mode"><input type="radio" name="mode" value="${m.id}"${m.id === pick ? ' checked' : ''}>
+    <b>${m.t}${m.id === S.meta.mode ? ' (şu an)' : ''}</b><span class="lvl" style="background:${m.c}">${m.lvl}</span><small>${m.d}</small></label>`).join('');
+  const ch = pick !== S.meta.mode, pin = /^pin/.test(pick), n = pin ? +pick[3] : 0;
+  $('modeSet').classList.toggle('hide', !ch);
+  $('mPwBox').classList.toggle('hide', pick === 'pw');
+  $('mPinBox').classList.toggle('hide', !pin);
+  $('mPin1L').textContent = `Yeni ${n} haneli PIN`;
+  for (const id of ['mPin1','mPin2']) { $(id).maxLength = n || 6; }
+}
+function resetModes(){ pick = S.meta.mode; for (const id of ['mPw','mPin1','mPin2']) $(id).value = ''; $('mMsg').textContent = ''; drawModes(); }
+$('modeList').addEventListener('change', e => { if (e.target.name === 'mode') { pick = e.target.value; $('mMsg').textContent = ''; drawModes(); } });
+$('mCancel').onclick = resetModes;
+for (const id of ['mPin1','mPin2']) $(id).addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); });
+const weakPin = p => /^(\d)\1+$/.test(p) || '0123456789'.includes(p) || '9876543210'.includes(p);
+$('mSave').onclick = async () => {
+  const msg = $('mMsg'), btn = $('mSave');
+  const say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? 'var(--red)' : 'var(--ok)'; };
+  const pin = /^pin/.test(pick), n = pin ? +pick[3] : 0, p1 = $('mPin1').value;
+  if (pin) {
+    if (!new RegExp(`^\\d{${n}}$`).test(p1)) return say(`PIN tam ${n} rakam olmalı.`, 1);
+    if (p1 !== $('mPin2').value) return say('İki PIN aynı değil.', 1);
+    if (weakPin(p1)) return say('Bu PIN çok kolay tahmin edilir (ör. 1111, 1234). Başka bir PIN seç.', 1);
+  }
+  btn.disabled = true; btn.textContent = 'Kaydediliyor…'; say('Hazırlanıyor, birkaç saniye sürebilir…');
+  try {
+    if (pick !== 'pw') { try { await secretUnwrap(S.meta.wraps.pw, $('mPw').value); } catch (e) { return say('Ana şifre yanlış.', 1); } }
+    const w = {pw: S.meta.wraps.pw};
+    if (pin) w.pin = await secretWrap(S.dek, p1, PIN_ITER);
+    if (pick === 'none') w.dev = await devWrap(S.dek);
+    const old = S.meta;
+    S.meta = {mode: pick, fails: 0, wraps: w};
+    try { await save(); } catch (e) { S.meta = old; return say('Kaydedilemedi: ' + e.message, 1); }
+    applySettings(); bump(); resetModes();
+    say(pick === 'pw' ? 'Artık kasa ana şifreyle açılacak.' : pick === 'none' ? 'Artık kasa şifresiz açılacak. Ana şifren yedekler ve ayarlar için geçerli kalıyor.' : `Artık kasa ${n} haneli PIN ile açılacak. PIN'i unutursan ana şifrenle girebilirsin.`);
+  } finally { btn.disabled = false; btn.textContent = 'Giriş yöntemini kaydet'; }
+};
+$('menuBtn').onclick = () => { applySettings(); resetModes(); $('expBox').classList.add('hide'); $('cMsg').textContent = ''; $('menu').showModal(); };
 $('menuClose').onclick = () => $('menu').close();
 $('sLock').onchange = async () => { S.data.settings = {...settings(), lock:+$('sLock').value}; await save(); bump(); toast('Kaydedildi'); };
 $('sClip').onchange = async () => { S.data.settings = {...settings(), clip:+$('sClip').value}; await save(); toast('Kaydedildi'); };
 
 $('expBtn').onclick = async () => {
-  const text = JSON.stringify(await load());
+  // Yedekte yalnızca ana şifre sarmalı bulunur; PIN ya da cihaz anahtarı yedeğe girmez.
+  const b = await load();
+  const text = JSON.stringify(b.v === 2 ? {app:b.app, v:2, kdf:b.kdf, mode:'pw', fails:0, wraps:{pw:b.wraps.pw}, iv:b.iv, ct:b.ct} : b);
   const d = new Date(), name = `sifre-kasasi-yedek-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
   $('expText').value = text; $('expBox').classList.remove('hide');
   try {
@@ -630,11 +772,10 @@ $('cBtn').onclick = async () => {
   if (n === o) return say('Yeni şifre mevcut şifreyle aynı.', 1);
   btn.disabled = true; btn.textContent = 'Değiştiriliyor…'; say('Kontrol ediliyor, birkaç saniye sürebilir…');
   try {
-    try { await unseal(await load(), o); } catch (e) { return say('Mevcut ana şifre yanlış.', 1); }
-    const salt = crypto.getRandomValues(new Uint8Array(16)), key = await derive(n, salt, ITER);
-    const old = {key: S.key, salt: S.salt, iter: S.iter};
-    Object.assign(S, {key, salt, iter: ITER});
-    try { await save(); } catch (e) { Object.assign(S, old); return say('Kaydedilemedi: ' + e.message, 1); }
+    try { await secretUnwrap(S.meta.wraps.pw, o); } catch (e) { return say('Mevcut ana şifre yanlış.', 1); }
+    const old = S.meta.wraps.pw;
+    S.meta.wraps.pw = await secretWrap(S.dek, n, ITER);   // PIN / şifresiz giriş olduğu gibi çalışmaya devam eder
+    try { await save(); } catch (e) { S.meta.wraps.pw = old; return say('Kaydedilemedi: ' + e.message, 1); }
     $('cOld').value = $('cNew').value = $('cNew2').value = '';
     say('Ana şifre değiştirildi. Kasayı artık yeni şifreyle açacaksın. Eski yedekler eski şifreyle açılır, yeni bir yedek almanı öneririm.');
     toast('Ana şifre değiştirildi');
@@ -643,7 +784,7 @@ $('cBtn').onclick = async () => {
 $('wipeBtn').onclick = async () => {
   $('menu').close();
   if (!await ask('Kasayı sil', 'Bu cihazdaki tüm kayıtlar silinecek. Yedeğin yoksa geri getirilemez. Emin misin?')) return;
-  await wipe(); exists = false; lock();
+  await wipe(); exists = false; S = null; lock();
 };
 
 /* ---------- başlangıç ---------- */
