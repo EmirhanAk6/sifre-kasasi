@@ -1,7 +1,7 @@
 {
   "name": "sifre-kasasi",
   "productName": "SifreKasasi",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Yalnızca bu bilgisayarda çalışan şifreli şifre kasası",
   "main": "main.js",
   "author": "EmirhanAk6",
@@ -9,8 +9,7 @@
   "repository": "github:EmirhanAk6/sifre-kasasi",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --x64 --publish never",
-    "release": "electron-builder --win nsis --x64 --publish always"
+    "dist": "electron-builder --win nsis --x64 --publish never"
   },
   "build": {
     "appId": "local.sifrekasasi",

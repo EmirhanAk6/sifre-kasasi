@@ -20,12 +20,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Sürüm etiketini aç
+      - name: Kurulum dosyasını derle
+        run: npx electron-builder --win nsis --x64 --publish never
+      # Tek adımda yükleme: electron-builder'ın eşzamanlı yüklemesi aynı sürüm için çift release açabiliyordu.
+      - name: GitHub Releases'a koy
         shell: bash
-        run: |
-          V="v$(node -p "require('./package.json').version")"
-          git tag "$V" 2>/dev/null || true
-          git push origin "$V" 2>/dev/null || true
-      - run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          N="$(node -p "require('./package.json').version")"; V="v$N"
+          F="dist/SifreKasasi-Kurulum-$N.exe dist/SifreKasasi-Kurulum-$N.exe.blockmap dist/latest.yml"
+          if gh release view "$V" >/dev/null 2>&1; then
+            gh release upload "$V" $F --clobber
+          else
+            gh release create "$V" $F --target "$GITHUB_SHA" --title "Şifre kasası $V" \
+              --notes "Windows kurulum dosyası. Kurulu uygulama bu sürüme kendiliğinden güncellenir."
+          fi
