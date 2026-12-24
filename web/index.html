@@ -13,15 +13,15 @@
 <meta name="apple-mobile-web-app-title" content="Kasa">
 <meta name="mobile-web-app-capable" content="yes">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf5);--mute:light-dark(#5a6072,#98a0b8);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#d5dbef,#263056);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--red:light-dark(#c0242c,#ff7a80);--ok:light-dark(#11734b,#5fd6a0)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf5);--mute:light-dark(#5a6072,#98a0b8);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#d5dbef,#263056);--blue:#1240e0;--on:#fff;--on2:color-mix(in srgb,var(--on) 82%,var(--blue));--blue2:light-dark(var(--blue),color-mix(in srgb,var(--blue) 55%,#fff));--red:light-dark(#c0242c,#ff7a80);--ok:light-dark(#11734b,#5fd6a0)}
 :root[data-theme=light]{color-scheme:light}
-@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#0b0d14;--mute:#5a6072;--zone:#eef2ff;--line:#d5dbef;--blue2:#1240e0;--red:#c0242c;--ok:#11734b}}:root[data-theme=dark]{color-scheme:dark}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#0b0d14;--mute:#5a6072;--zone:#eef2ff;--line:#d5dbef;--blue2:var(--blue);--on2:var(--on);--red:#c0242c;--ok:#11734b}}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;min-height:100vh}
 h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
 button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
 button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--zone);cursor:pointer}
-button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+button.pri{background:var(--blue);border-color:var(--blue);color:var(--on);font-weight:600}
 button.ghost{background:transparent;border-color:transparent}
 button.danger{color:var(--red)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.item:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
@@ -29,20 +29,20 @@ input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius
 textarea{min-height:80px;resize:vertical}
 label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 .hide{display:none!important}
-header{background:var(--blue);color:#fff;padding:12px max(16px,calc((100% - 1240px)/2));display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header{background:var(--blue);color:var(--on);padding:12px max(16px,calc((100% - 1240px)/2));display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 header h1{font-size:22px;flex:1}
-header button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#fff}
+header button{background:color-mix(in srgb,var(--on) 14%,transparent);border-color:color-mix(in srgb,var(--on) 30%,transparent);color:var(--on)}
 main{max-width:1240px;margin:0 auto;padding:16px}
 /* kilit ekranı */
-#lock{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--blue);color:#fff}
+#lock{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--blue);color:var(--on)}
 #lock .box{width:min(440px,100%)}
 #lock h1{font-size:44px;margin:20px 0 8px}
-#lock p{color:#dfe6ff;margin:0 0 20px}
-#lock label{color:#dfe6ff}
+#lock p{color:var(--on2);margin:0 0 20px}
+#lock label{color:var(--on2)}
 #lock input{background:#fff;color:#0b0d14;border:0}
-#lock button.pri{background:#fff;color:var(--blue);width:100%;margin-top:16px;font-size:17px}
-#lock .err{color:#ffd2d4;min-height:24px;margin-top:10px}
-#lock small{display:block;color:#c6d2ff;margin-top:18px;font-size:13px}
+#lock button.pri{background:var(--on);border-color:var(--on);color:var(--blue);width:100%;margin-top:16px;font-size:17px}
+#lock .err{color:var(--on);font-weight:600;min-height:24px;margin-top:10px}
+#lock small{display:block;color:var(--on2);margin-top:18px;font-size:13px}
 .meter{height:6px;border-radius:3px;background:rgba(128,128,160,.3);margin-top:6px;overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}
 /* liste */
@@ -50,7 +50,7 @@ main{max-width:1240px;margin:0 auto;padding:16px}
 .bar input{flex:1 1 220px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
 .chips button{flex:none;min-height:36px;border-radius:18px;font-size:14px}
-.chips button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.chips button[aria-pressed=true]{background:var(--blue);color:var(--on);border-color:var(--blue)}
 .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 @media(min-width:900px){.layout{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
 .list{}
@@ -71,7 +71,7 @@ main{max-width:1240px;margin:0 auto;padding:16px}
 .field button{min-height:36px;padding:0 10px;font-size:14px;flex:none}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .note{white-space:pre-wrap}
-.toast{position:fixed;inset:auto auto 20px 50%;margin:0;border:0;transform:translateX(-50%);background:#0b0d14;color:#fff;padding:10px 18px;border-radius:8px;font-size:15px;z-index:9;max-width:90vw}
+.toast{position:fixed;inset:auto auto 20px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:15px;z-index:9;max-width:90vw}
 dialog{border:0;border-radius:12px;padding:20px;width:min(520px,94vw);background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(5,8,20,.6)}
 dialog h2{font-size:24px;margin-bottom:8px}
@@ -91,7 +91,7 @@ dialog h2{font-size:24px;margin-bottom:8px}
 .grow span{color:var(--mute);font-size:14px;padding:0 4px}
 .grow button{padding:0 10px;min-width:44px}
 @media(max-width:600px){header h1{flex-basis:100%}header button{flex:1;padding:0 8px}}
-#lock .alt{background:transparent;border:0;color:#fff;text-decoration:underline;width:100%;margin-top:6px;font-size:15px}
+#lock .alt{background:transparent;border:0;color:var(--on);text-decoration:underline;width:100%;margin-top:6px;font-size:15px}
 #lock input.pin{font-size:28px;letter-spacing:.5em;text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace}
 .modes{display:grid;gap:8px}
 .mode{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;margin:0;color:var(--ink);font-size:15px}
@@ -100,15 +100,35 @@ dialog h2{font-size:24px;margin-bottom:8px}
 .mode b{font-size:16px}
 .mode small{grid-column:2/4;color:var(--mute);font-size:14px;line-height:1.45}
 .lvl{font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;color:#fff;white-space:nowrap}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
+.sw button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.sw label{position:relative;width:44px;height:44px;margin:0;border-radius:50%;cursor:pointer;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
+.sw label[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0;padding:0;cursor:pointer}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<script>
+// Görünüm (tema ve ana renk) bu cihazda, kasanın dışında saklanır; kilit ekranında da uygulanabilsin diye.
+window.applyLook = function (look) {
+  look = look || {};
+  const r = document.documentElement, c = /^#[0-9a-f]{6}$/i.test(look.accent || '') ? look.accent : '#1240e0';
+  const n = parseInt(c.slice(1), 16), lin = v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+  const L = .2126 * lin(n >> 16) + .7152 * lin(n >> 8 & 255) + .0722 * lin(n & 255);
+  r.style.setProperty('--blue', c);
+  r.style.setProperty('--on', (L + .05) / .056 > 1.05 / (L + .05) ? '#0b0d14' : '#fff');   // hangisi daha okunaklıysa: koyu ya da beyaz yazı
+  if (look.theme === 'light' || look.theme === 'dark') r.dataset.theme = look.theme; else if (look.theme === '') delete r.dataset.theme;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', c);
+};
+try { applyLook(JSON.parse(localStorage.getItem('sifre-kasasi-gorunum') || 'null') || undefined); } catch (e) {}
+</script>
 </head>
 <body>
 
 <!-- Kilit / kurulum ekranı -->
 <section id="lock">
   <div class="box">
-    <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="26" width="48" height="34" rx="6" fill="#fff"/><path d="M18 26v-8a14 14 0 0 1 28 0v8" fill="none" stroke="#fff" stroke-width="6"/><circle cx="32" cy="41" r="5" fill="#1240e0"/><rect x="30" y="43" width="4" height="9" rx="2" fill="#1240e0"/></svg>
+    <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="26" width="48" height="34" rx="6" fill="currentColor"/><path d="M18 26v-8a14 14 0 0 1 28 0v8" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="41" r="5" style="fill:var(--blue)"/><rect x="30" y="43" width="4" height="9" rx="2" style="fill:var(--blue)"/></svg>
     <h1 id="lockTitle">Şifre kasası</h1>
     <p id="lockText">Kasanı açmak için ana şifreni yaz.</p>
     <form id="lockForm" autocomplete="off">
@@ -183,6 +203,12 @@ dialog h2{font-size:24px;margin-bottom:8px}
 <!-- Ayarlar -->
 <dialog id="menu">
   <h2>Ayarlar</h2>
+  <h3>Görünüm</h3>
+  <label for="thMode">Tema</label>
+  <select id="thMode"><option value="">Cihazın ayarına göre</option><option value="light">Açık</option><option value="dark">Koyu</option></select>
+  <label>Ana renk</label>
+  <div class="sw" id="sw"></div>
+  <h3 style="margin-top:20px">Güvenlik</h3>
   <label for="sLock">Otomatik kilit</label>
   <select id="sLock">
     <option value="1">1 dakika hareketsizlikten sonra</option>
@@ -738,7 +764,7 @@ $('mSave').onclick = async () => {
     say(pick === 'pw' ? 'Artık kasa ana şifreyle açılacak.' : pick === 'none' ? 'Artık kasa şifresiz açılacak. Ana şifren yedekler ve ayarlar için geçerli kalıyor.' : `Artık kasa ${n} haneli PIN ile açılacak. PIN'i unutursan ana şifrenle girebilirsin.`);
   } finally { btn.disabled = false; btn.textContent = 'Giriş yöntemini kaydet'; }
 };
-$('menuBtn').onclick = () => { applySettings(); resetModes(); $('expBox').classList.add('hide'); $('cMsg').textContent = ''; drawSync(); $('menu').showModal(); };
+$('menuBtn').onclick = () => { applySettings(); resetModes(); $('expBox').classList.add('hide'); $('cMsg').textContent = ''; drawSync(); drawLook(); $('menu').showModal(); };
 $('menuClose').onclick = () => $('menu').close();
 $('sLock').onchange = async () => { S.data.settings = {...settings(), lock:+$('sLock').value}; await save(); bump(); toast('Kaydedildi'); };
 $('sClip').onchange = async () => { S.data.settings = {...settings(), clip:+$('sClip').value}; await save(); toast('Kaydedildi'); };
@@ -816,6 +842,22 @@ $('wipeBtn').onclick = async () => {
   if (!await ask('Kasayı sil', 'Bu cihazdaki tüm kayıtlar silinecek. Yedeğin yoksa geri getirilemez. Emin misin?')) return;
   await wipe(); exists = false; S = null; lock();
 };
+
+/* ---------- görünüm ---------- */
+const LOOK_KEY = 'sifre-kasasi-gorunum';
+const PALETTE = [['Mavi','#1240e0'],['Lacivert','#1b2a4a'],['Turkuaz','#0b7285'],['Yeşil','#0f7a5a'],['Mor','#6a35c9'],['Pembe','#c2255c'],['Kırmızı','#c0242c'],['Turuncu','#d9480f'],['Sarı','#f2c200'],['Siyah','#111318']];
+const getLook = () => { try { return JSON.parse(localStorage.getItem(LOOK_KEY)) || {}; } catch (e) { return {}; } };
+function setLook(ch){ const l = {...getLook(), ...ch}; try { localStorage.setItem(LOOK_KEY, JSON.stringify(l)); } catch (e) {} applyLook(l); drawLook(); }
+function drawLook(){
+  const l = getLook(), cur = (l.accent || '#1240e0').toLowerCase(), custom = !PALETTE.some(p => p[1] === cur);
+  $('thMode').value = l.theme || '';
+  $('sw').innerHTML = PALETTE.map(([n, c]) => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${c === cur}"></button>`).join('')
+    + `<label title="Kendi rengin" aria-pressed="${custom}"${custom ? ` style="background:${cur}"` : ''}><input type="color" id="thCustom" value="${cur}" aria-label="Kendi rengini seç"></label>`;
+}
+$('sw').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b) setLook({accent: b.dataset.c}); });
+$('sw').addEventListener('input', e => { if (e.target.id === 'thCustom') applyLook({...getLook(), accent: e.target.value}); });
+$('sw').addEventListener('change', e => { if (e.target.id === 'thCustom') setLook({accent: e.target.value}); });
+$('thMode').onchange = () => setLook({theme: $('thMode').value});
 
 /* ---------- cihazlar arası eşleme ----------
    Uzak dosya (kasa.json) yerel kasayla aynı biçimdedir ama yalnızca ana şifre sarmalını taşır; PIN / cihaz
