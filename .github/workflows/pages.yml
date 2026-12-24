@@ -1,4 +1,4 @@
-# web/ klasörünü GitHub Pages'te yayınlar: telefona "Ana ekrana ekle" ile kurulabilen sürüm.
+# web/ klasörünü GitHub Pages'te yayınlar: telefona "Ana ekrana ekle" ile kurulabilen sürüm (emirhanak6.github.io/sifre-kasasi).
 name: Web sürümü
 on:
   push:
