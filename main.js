@@ -4,12 +4,17 @@
 // (electron-updater kendi oturumunu kullanır; kasa sayfasının ağ engeli bundan etkilenmez).
 const { app, BrowserWindow, Menu, Tray, nativeImage, shell, session, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const fs = require('fs');
 const path = require('path');
 
 app.setName('SifreKasasi');
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null, tray = null, quitting = false, told = false;
+// Sessiz güncellemeden sonra yeniden başlarken pencere açılmasın, uygulama tepside dursun
+const hiddenFlag = path.join(app.getPath('userData'), 'start-hidden');
+let startHidden = process.argv.includes('--hidden');
+try { if (fs.existsSync(hiddenFlag)) { fs.unlinkSync(hiddenFlag); startHidden = true; told = true; } } catch (e) {}
 const icon = path.join(__dirname, 'web', 'icon-192.png');
 function show() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); checkUpdates(false, true); }
 function lockVault() { win?.webContents.executeJavaScript("document.getElementById('lockNow')?.click()").catch(() => {}); }
@@ -24,7 +29,6 @@ function createTray() {
     { label: 'Şifre kasasını aç', click: show },
     { label: 'Kasayı kilitle', click: lockVault },
     { type: 'separator' },
-    { label: `Sürüm ${app.getVersion()}`, enabled: false },
     { label: 'Güncellemeleri denetle', click: () => checkUpdates(true) },
     { type: 'separator' },
     { label: 'Çıkış', click: quit }
@@ -36,17 +40,16 @@ function createTray() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1100, height: 760, minWidth: 380, minHeight: 500,
-    title: `Şifre kasası  v${app.getVersion()}`, backgroundColor: '#1240e0',
+    title: 'Şifre kasası', backgroundColor: '#1240e0',
     icon: path.join(__dirname, 'web', 'icon-512.png'),
-    show: !process.argv.includes('--hidden'),
+    show: !startHidden,
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, devTools: !app.isPackaged }
   });
-  // Sayfanın <title>'ı pencere başlığını değiştirmesin: başlıkta sürüm numarası görünsün
-  win.on('page-title-updated', e => e.preventDefault());
   win.on('close', e => {
     if (quitting) return;
     e.preventDefault(); win.hide();
+    if (ready) setTimeout(installNow, 1500);   // indirilmiş güncelleme varsa pencere kapanınca sessizce kurulur
     if (!told && process.platform === 'win32') { told = true; tray?.displayBalloon({ title: 'Şifre kasası arka planda çalışıyor', content: 'Açmak için saatin yanındaki simgeye tıkla. Tamamen kapatmak için simgeye sağ tıklayıp Çıkış seç.', iconType: 'info' }); }
   });
   win.loadFile(path.join(__dirname, 'web', 'index.html'));
@@ -56,7 +59,13 @@ function createWindow() {
 }
 
 /* ---------- otomatik güncelleme ---------- */
-let manualCheck = false, asked = false, lastCheck = 0;
+let manualCheck = false, ready = false, lastCheck = 0;
+function installNow() {
+  if (!ready || quitting || (win && win.isVisible())) return;
+  try { fs.writeFileSync(hiddenFlag, '1'); } catch (e) {}
+  quitting = true;
+  autoUpdater.quitAndInstall(true, true);   // sessiz kurulum, ardından uygulamayı yeniden başlat
+}
 function checkUpdates(manual, throttled) {
   if (!app.isPackaged) return;
   if (throttled && Date.now() - lastCheck < 15 * 60 * 1000) return;   // pencere her açıldığında en fazla 15 dakikada bir
@@ -71,18 +80,17 @@ function setupUpdates() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;   // "Çıkış" seçilince sessizce kurulur
   autoUpdater.on('update-not-available', () => {
-    if (manualCheck) dialog.showMessageBox({ type: 'info', title: 'Şifre kasası', message: `En güncel sürümü kullanıyorsun (${app.getVersion()}).` });
+    if (manualCheck) dialog.showMessageBox({ type: 'info', title: 'Şifre kasası', message: 'En güncel sürümü kullanıyorsun.' });
     manualCheck = false;
   });
   autoUpdater.on('error', () => { manualCheck = false; });
-  autoUpdater.on('update-downloaded', async info => {
-    if (asked) return; asked = true;
-    const { response } = await dialog.showMessageBox({
-      type: 'info', title: 'Şifre kasası', buttons: ['Şimdi yeniden başlat', 'Sonra'], defaultId: 0, cancelId: 1,
-      message: `Yeni sürüm (${info.version}) hazır.`,
-      detail: 'Şimdi yeniden başlatırsan güncelleme hemen kurulur. "Sonra" dersen uygulamadan Çıkış yaptığında kurulur. Kayıtların etkilenmez.'
-    });
-    if (response === 0) { quitting = true; autoUpdater.quitAndInstall(true, true); }
+  // Soru sorulmaz: güncelleme arka planda iner; uygulama tepsideyken (pencere kapalıyken) sessizce kurulur
+  // ve tekrar tepside başlar. Pencere açıkken kullanıcı rahatsız edilmez, pencereyi kapattığında kurulur.
+  autoUpdater.on('update-downloaded', () => {
+    ready = true;
+    if (manualCheck && win?.isVisible()) dialog.showMessageBox({ type: 'info', title: 'Şifre kasası', message: 'Güncelleme indirildi. Pencereyi kapattığında arka planda kurulacak.' });
+    manualCheck = false;
+    installNow();
   });
   setTimeout(() => checkUpdates(false), 10 * 1000);
   setInterval(() => checkUpdates(false), 60 * 60 * 1000);   // arka planda saatte bir
