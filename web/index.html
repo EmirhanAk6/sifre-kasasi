@@ -106,6 +106,9 @@ dialog h2{font-size:24px;margin-bottom:8px}
 .sw label{position:relative;width:44px;height:44px;margin:0;border-radius:50%;cursor:pointer;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
 .sw label[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
 .sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0;padding:0;cursor:pointer}
+.star,.item b .star{display:inline;color:#e0a800;font-size:inherit}
+.inl{padding:4px 0 12px;border-bottom:1px solid var(--line)}
+.inl .panel{border-radius:0 0 12px 12px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script>
@@ -372,7 +375,8 @@ const unseal = (blob, pw) => openWith(blob, 'pw', pw);
 /* ---------- durum ---------- */
 let S = null;          // {dek, meta:{mode, fails, wraps}, data:{items:[], groups:[], settings:{}}}
 let sel = null, cat = '', exists = false;
-const NONE = '\u0001yok', NEW = '\u0001yeni';
+const NONE = '\u0001yok', NEW = '\u0001yeni', FAV = '\u0001fav';
+const narrow = () => window.innerWidth < 900;
 const settings = () => Object.assign({lock:5, clip:20, closed:[]}, S.data.settings || {});
 // Eski kasalarda grup listesi yoktu; "kategori" alanları grup olarak kullanılır.
 function groups(){
@@ -446,24 +450,33 @@ const norm = s => String(s||'').toLocaleLowerCase('tr');
 /* ---------- liste ve detay ---------- */
 function render(){
   const items = S.data.items, q = norm($('q').value.trim()), gs = groups(), none = items.some(i => !i.cat);
-  if (cat && !(cat === NONE ? none : gs.includes(cat))) cat = '';
-  const n = g => items.filter(i => (g === NONE ? !i.cat : i.cat === g)).length;
-  $('chips').innerHTML = ['', ...gs, ...(none && gs.length ? [NONE] : [])].map(c => `<button data-c="${esc(c)}" aria-pressed="${c===cat}">${c === '' ? 'Tümü' : c === NONE ? 'Grupsuz' : esc(c)} ${c === '' ? items.length : n(c)}</button>`).join('')
+  const favs = items.filter(i => i.fav).length;
+  if (cat && !(cat === NONE ? none : cat === FAV ? favs : gs.includes(cat))) cat = '';
+  const n = g => g === FAV ? favs : items.filter(i => (g === NONE ? !i.cat : i.cat === g)).length;
+  $('chips').innerHTML = ['', ...(favs ? [FAV] : []), ...gs, ...(none && gs.length ? [NONE] : [])].map(c => `<button data-c="${esc(c)}" aria-pressed="${c===cat}">${c === '' ? 'Tümü' : c === NONE ? 'Grupsuz' : c === FAV ? '★ Favoriler' : esc(c)} ${c === '' ? items.length : n(c)}</button>`).join('')
     + '<button class="mg" id="grpBtn">Grupları düzenle</button>';
-  const list = items.filter(i => (!cat || (cat === NONE ? !i.cat : i.cat === cat)) && (!q || [i.name,i.user,i.url,i.note,i.cat].some(x => norm(x).includes(q))))
+  const list = items.filter(i => (!cat || (cat === NONE ? !i.cat : cat === FAV ? i.fav : i.cat === cat)) && (!q || [i.name,i.user,i.url,i.note,i.cat].some(x => norm(x).includes(q))))
                     .sort((a,b) => a.name.localeCompare(b.name,'tr'));
   $('stat').textContent = `${items.length} kayıt, ${gs.length} grup` + (list.length !== items.length ? `, ${list.length} gösteriliyor` : '') + syncNote();
+  // Telefonda ayrıntı, dokunulan kaydın hemen altında açılır (akordeon); aynı kayda tekrar dokununca kapanır
+  let placed = false;
   const closed = settings().closed, row = i => `
-    <div class="item${i.id===sel?' sel':''}" tabindex="0" data-id="${i.id}">
+    <div class="item${i.id===sel?' sel':''}" tabindex="0" data-id="${i.id}" aria-expanded="${i.id===sel}">
       <div class="av" style="background:${color(i.name)}">${esc([...i.name][0]?.toLocaleUpperCase('tr') || '?')}</div>
-      <div><b>${esc(i.name)}</b><span>${esc(i.user || '')}</span></div>
+      <div><b>${i.fav ? '<span class="star" aria-label="Favori">★</span> ' : ''}${esc(i.name)}</b><span>${esc(i.user || '')}</span></div>
       <button data-copy="${i.id}" aria-label="${esc(i.name)} şifresini kopyala">Kopyala</button>
-    </div>`;
+    </div>` + (i.id === sel && narrow() && !placed && (placed = true) ? '<div class="inl" id="inl"></div>' : '');
+  const favSec = () => {
+    const its = list.filter(i => i.fav);
+    if (cat || q || !its.length) return '';
+    const open = !closed.includes(FAV);
+    return `<button class="gh" data-g="${FAV}" aria-expanded="${open}">★ Favoriler<span>${its.length}</span></button>` + (open ? its.map(row).join('') : '');
+  };
   // Her grup kendi başlığıyla; arama yapılırken kapalı gruplar da açılır
-  const sec = [...gs, NONE].map(g => {
+  const sec = cat === FAV ? list.map(row).join('') : favSec() + [...gs, NONE].map(g => {
     const its = list.filter(i => (g === NONE ? !i.cat : i.cat === g));
     if (!its.length) return '';
-    if (!gs.length) return its.map(row).join('');
+    if (!gs.length) return (favSec() && !cat && !q ? `<button class="gh" data-g="${NONE}" aria-expanded="${!closed.includes(NONE)}">Tüm kayıtlar<span>${its.length}</span></button>` + (closed.includes(NONE) ? '' : its.map(row).join('')) : its.map(row).join(''));
     const open = !!q || !closed.includes(g);
     return `<button class="gh" data-g="${esc(g)}" aria-expanded="${open}">${g === NONE ? 'Grupsuz' : esc(g)}<span>${its.length}</span></button>` + (open ? its.map(row).join('') : '');
   }).join('');
@@ -473,8 +486,9 @@ function render(){
 }
 let shown = false;
 function detail(){
-  const i = S.data.items.find(x => x.id === sel), d = $('detail');
-  if (!i) { d.innerHTML = window.innerWidth >= 900 ? '<div class="panel"><p class="stat">Ayrıntılarını görmek için listeden bir kayıt seç.</p></div>' : ''; return; }
+  const i = S.data.items.find(x => x.id === sel), inl = narrow() && $('inl'), d = inl || $('detail');
+  if (inl) $('detail').innerHTML = '';
+  if (!i) { d.innerHTML = !narrow() ? '<div class="panel"><p class="stat">Ayrıntılarını görmek için listeden bir kayıt seç.</p></div>' : ''; return; }
   const url = /^https?:\/\//i.test(i.url||'') ? i.url : '';
   d.innerHTML = `<div class="panel">
     <h2>${esc(i.name)}</h2><div class="stat">${esc(i.cat || 'Grupsuz')} · güncellendi ${new Date(i.upd).toLocaleDateString('tr-TR')}</div>
@@ -484,7 +498,7 @@ function detail(){
     ${i.url ? `<label>Web adresi</label><div class="field"><code>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(i.url)}</a>` : esc(i.url)}</code></div>` : ''}
     <label for="dGrp">Grup</label><select id="dGrp">${gOpts(i.cat)}</select>
     ${i.note ? `<label>Not</label><div class="field note">${esc(i.note)}</div>` : ''}
-    <div class="acts"><button class="pri" data-a="ed">Düzenle</button><button class="danger" data-a="del">Sil</button><button class="ghost" data-a="x">Kapat</button></div>
+    <div class="acts"><button class="pri" data-a="ed">Düzenle</button><button data-a="fav" aria-pressed="${!!i.fav}">${i.fav ? '★ Favorilerden çıkar' : '☆ Favorilere ekle'}</button><button class="danger" data-a="del">Sil</button><button class="ghost" data-a="x">Kapat</button></div>
   </div>`;
 }
 $('list').addEventListener('click', e => {
@@ -497,12 +511,12 @@ $('list').addEventListener('click', e => {
     S.data.settings = {...settings(), closed: c}; render(); save().catch(() => {}); return;
   }
   const it = e.target.closest('.item'); if (!it) return;
-  sel = it.dataset.id; shown = false; render();
-  if (window.innerWidth < 900) $('detail').scrollIntoView({block:'start'});
+  sel = sel === it.dataset.id ? null : it.dataset.id; shown = false; render();   // aynı kayda tekrar dokununca kapanır
+  if (sel && narrow()) $('list').querySelector('.item.sel')?.scrollIntoView({block:'nearest', behavior:'smooth'});
 });
 $('list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('item')) e.target.click(); });
 $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'grpBtn') return openGrp(); cat = b.dataset.c; render(); });
-$('detail').addEventListener('change', async e => {
+document.querySelector('.layout').addEventListener('change', async e => {
   if (e.target.id !== 'dGrp') return;
   const i = S.data.items.find(x => x.id === sel); if (!i) return;
   i.cat = e.target.value; i.upd = Date.now();
@@ -565,7 +579,7 @@ $('grpList').addEventListener('change', async e => {
 });
 $('grpClose').onclick = () => $('grp').close();
 $('q').addEventListener('input', render);
-$('detail').addEventListener('click', async e => {
+document.querySelector('.layout').addEventListener('click', async e => {
   const a = e.target.closest('[data-a]')?.dataset.a, i = S.data.items.find(x => x.id === sel);
   if (!a || !i) return;
   if (a === 'cu') copy(i.user, 'Kullanıcı adı');
@@ -573,6 +587,7 @@ $('detail').addEventListener('click', async e => {
   if (a === 'sh') { shown = !shown; detail(); }
   if (a === 'ed') openEdit(i);
   if (a === 'x') { sel = null; render(); }
+  if (a === 'fav') { i.fav = !i.fav; i.upd = Date.now(); await save(); render(); toast(i.fav ? 'Favorilere eklendi' : 'Favorilerden çıkarıldı'); }
   if (a === 'del' && await ask('Kaydı sil', `“${i.name}” kalıcı olarak silinsin mi?`)) {
     S.data.items = S.data.items.filter(x => x !== i); (S.data.deleted ||= {})[i.id] = Date.now();
     sel = null; await save(); render(); toast('Kayıt silindi');
@@ -984,7 +999,7 @@ setInterval(() => { if (S && !document.hidden) syncNow(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S) syncNow(); });
 
 /* ---------- başlangıç ---------- */
-addEventListener('resize', () => { if (S) detail(); });
+addEventListener('resize', () => { if (S) render(); });
 (async () => {
   if (!window.crypto?.subtle) { $('lockErr').textContent = 'Bu tarayıcı gerekli şifreleme özelliklerini desteklemiyor. Uygulamayı https üzerinden ya da güncel bir tarayıcıda aç.'; $('lockBtn').disabled = true; return; }
   exists = !!(await load());
