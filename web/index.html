@@ -109,6 +109,8 @@ dialog h2{font-size:24px;margin-bottom:8px}
 .star,.item b .star{display:inline;color:#e0a800;font-size:inherit}
 .inl{padding:4px 0 12px;border-bottom:1px solid var(--line)}
 .inl .panel{border-radius:0 0 12px 12px}
+.field a{color:var(--blue2);text-decoration:underline;overflow-wrap:anywhere}
+.field a.go{flex:none;min-height:36px;padding:0 12px;display:inline-flex;align-items:center;border-radius:8px;background:var(--blue);color:var(--on);text-decoration:none;font-size:14px;font-weight:600}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script>
@@ -485,17 +487,24 @@ function render(){
   detail();
 }
 let shown = false;
+// "instagram.com/giris" gibi https'siz yazılan adresleri de açılabilir yapar; yalnızca http(s) bağlantılarına izin verir
+function webUrl(v){
+  v = String(v || '').trim();
+  if (!v || /\s/.test(v)) return '';
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) v = 'https://' + v.replace(/^\/+/, '');
+  try { const u = new URL(v); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : ''; } catch (e) { return ''; }
+}
 function detail(){
   const i = S.data.items.find(x => x.id === sel), inl = narrow() && $('inl'), d = inl || $('detail');
   if (inl) $('detail').innerHTML = '';
   if (!i) { d.innerHTML = !narrow() ? '<div class="panel"><p class="stat">Ayrıntılarını görmek için listeden bir kayıt seç.</p></div>' : ''; return; }
-  const url = /^https?:\/\//i.test(i.url||'') ? i.url : '';
+  const url = webUrl(i.url);
   d.innerHTML = `<div class="panel">
     <h2>${esc(i.name)}</h2><div class="stat">${esc(i.cat || 'Grupsuz')} · güncellendi ${new Date(i.upd).toLocaleDateString('tr-TR')}</div>
     ${i.user ? `<label>Kullanıcı adı</label><div class="field"><code>${esc(i.user)}</code><button data-a="cu">Kopyala</button></div>` : ''}
     <label>Şifre</label><div class="field"><code id="pw">${shown ? esc(i.pass) : '••••••••••••'}</code><button data-a="sh">${shown?'Gizle':'Göster'}</button><button data-a="cp">Kopyala</button></div>
     <div class="meter"><i style="width:${strength(i.pass)*100}%;background:${strength(i.pass)<.4?'var(--red)':strength(i.pass)<.7?'#d89a00':'var(--ok)'}"></i></div>
-    ${i.url ? `<label>Web adresi</label><div class="field"><code>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(i.url)}</a>` : esc(i.url)}</code></div>` : ''}
+    ${i.url ? `<label>Web adresi</label><div class="field"><code>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(i.url)}</a>` : esc(i.url)}</code>${url ? `<a class="go" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Siteye git</a>` : ''}</div>` : ''}
     <label for="dGrp">Grup</label><select id="dGrp">${gOpts(i.cat)}</select>
     ${i.note ? `<label>Not</label><div class="field note">${esc(i.note)}</div>` : ''}
     <div class="acts"><button class="pri" data-a="ed">Düzenle</button><button data-a="fav" aria-pressed="${!!i.fav}">${i.fav ? '★ Favorilerden çıkar' : '☆ Favorilere ekle'}</button><button class="danger" data-a="del">Sil</button><button class="ghost" data-a="x">Kapat</button></div>

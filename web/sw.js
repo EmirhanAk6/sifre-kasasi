@@ -1,5 +1,5 @@
 // Çevrimdışı çalışma için uygulama dosyalarını önbelleğe alır. Kasa verisine dokunmaz.
-const C = 'kasa-v8';
+const C = 'kasa-v9';
 const ONEK = 'kasa-v'; // aynı adreste (emirhanak6.github.io) başka uygulamalar da var: yalnızca kendi eski önbelleklerimizi sil
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
